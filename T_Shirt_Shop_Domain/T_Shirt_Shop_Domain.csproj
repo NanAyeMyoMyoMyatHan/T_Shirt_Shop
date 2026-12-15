@@ -6,4 +6,11 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\T_Shirt_Shop_Database\T_Shirt_Shop_Database.csproj" />
+    <ProjectReference Include="..\T_Shirt_Shop_Model\T_Shirt_Shop_Model.csproj" />
+    <ProjectReference Include="..\T_Shirt_Shop_Shared\T_Shirt_Shop_Shared.csproj" />
+  </ItemGroup>
+
 </Project>
