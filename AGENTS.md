@@ -1,5 +1,15 @@
 # Repository Instructions
 
+## Application flow
+
+Use this direction for shop data operations: Blazor UI → API → Domain → Database/SQL Server.
+
+- The UI is presentation-only. Do not implement create, read, update, or delete operations against the database in the UI.
+- The UI sends HTTP requests to the API and displays API responses.
+- API controllers accept named request models and return `Result<TResponse>` with named response models, then call Domain services.
+- Domain services own CRUD business logic and validation and use the database context for straightforward persistence.
+- The UI must not reference the Database or Domain projects.
+
 ## Domain-authoritative validation
 
 Make the domain layer the single authoritative source for CRUD request validation. API DTOs become plain transport contracts, while the Blazor form annotations remain only for immediate user-experience feedback.
