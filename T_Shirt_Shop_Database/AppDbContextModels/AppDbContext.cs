@@ -1,0 +1,360 @@
+using System;
+using System.Collections.Generic;
+using Microsoft.EntityFrameworkCore;
+
+namespace T_Shirt_Shop_Database.AppDbContextModels;
+
+public partial class AppDbContext : DbContext
+{
+    public AppDbContext(DbContextOptions<AppDbContext> options)
+        : base(options)
+    {
+    }
+
+    public virtual DbSet<TblCart> TblCarts { get; set; } = null!;
+
+    public virtual DbSet<TblCartItem> TblCartItems { get; set; }
+
+    public virtual DbSet<TblColor> TblColors { get; set; }
+
+    public virtual DbSet<TblOrder> TblOrders { get; set; }
+
+    public virtual DbSet<TblOrderItem> TblOrderItems { get; set; }
+
+    public virtual DbSet<TblPayment> TblPayments { get; set; }
+
+    public virtual DbSet<TblProduct> TblProducts { get; set; }
+
+    public virtual DbSet<TblProductImage> TblProductImages { get; set; }
+
+    public virtual DbSet<TblProductVariant> TblProductVariants { get; set; }
+
+    public virtual DbSet<TblSize> TblSizes { get; set; }
+
+    public virtual DbSet<TblUser> TblUsers { get; set; }
+
+    public virtual DbSet<TblUserAddress> TblUserAddresses { get; set; }
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<TblCart>(entity =>
+        {
+            entity.HasKey(e => e.CartId).HasName("PK__Carts__51BCD7B7D4E06E2A");
+
+            entity.ToTable("tblCart");
+
+            entity.HasIndex(e => e.UserId, "UX_Carts_User_Active")
+                .IsUnique()
+                .HasFilter("([IsDeleted]=(0))");
+
+            entity.Property(e => e.CreatedAt).HasDefaultValueSql("(getdate())");
+
+            entity.HasOne(d => d.DeletedByNavigation).WithMany(p => p.TblCartDeletedByNavigations)
+                .HasForeignKey(d => d.DeletedBy)
+                .HasConstraintName("FK_Carts_DeletedBy");
+
+            entity.HasOne(d => d.User).WithMany(p => p.TblCarts)
+                .HasForeignKey(d => d.UserId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_Carts_Users");
+        });
+
+        modelBuilder.Entity<TblCartItem>(entity =>
+        {
+            entity.HasKey(e => e.CartItemId).HasName("PK__CartItem__488B0B0A5EC852AD");
+
+            entity.ToTable("tblCartItem");
+
+            entity.HasIndex(e => new { e.CartId, e.VariantId }, "UX_CartItems_Cart_Variant_Active")
+                .IsUnique()
+                .HasFilter("([IsDeleted]=(0))");
+
+            entity.Property(e => e.CreatedAt).HasDefaultValueSql("(getdate())");
+
+            entity.HasOne(d => d.Cart).WithMany(p => p.TblCartItems)
+                .HasForeignKey(d => d.CartId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_CartItems_Carts");
+
+            entity.HasOne(d => d.DeletedByNavigation).WithMany(p => p.TblCartItems)
+                .HasForeignKey(d => d.DeletedBy)
+                .HasConstraintName("FK_CartItems_DeletedBy");
+
+            entity.HasOne(d => d.Variant).WithMany(p => p.TblCartItems)
+                .HasForeignKey(d => d.VariantId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_CartItems_ProductVariants");
+        });
+
+        modelBuilder.Entity<TblColor>(entity =>
+        {
+            entity.HasKey(e => e.ColorId).HasName("PK__Colors__8DA7674D66C8D1DC");
+
+            entity.ToTable("tblColor");
+
+            entity.HasIndex(e => e.ColorName, "UX_Colors_Name_Active")
+                .IsUnique()
+                .HasFilter("([IsDeleted]=(0))");
+
+            entity.Property(e => e.ColorCode).HasMaxLength(10);
+            entity.Property(e => e.ColorName).HasMaxLength(50);
+            entity.Property(e => e.CreatedAt).HasDefaultValueSql("(getdate())");
+
+            entity.HasOne(d => d.DeletedByNavigation).WithMany(p => p.TblColors)
+                .HasForeignKey(d => d.DeletedBy)
+                .HasConstraintName("FK_Colors_DeletedBy");
+        });
+
+        modelBuilder.Entity<TblOrder>(entity =>
+        {
+            entity.HasKey(e => e.OrderId).HasName("PK__Orders__C3905BCFF28D9A74");
+
+            entity.ToTable("tblOrder");
+
+            entity.HasIndex(e => e.OrderStatus, "IX_Orders_OrderStatus");
+
+            entity.HasIndex(e => e.UserId, "IX_Orders_UserId");
+
+            entity.HasIndex(e => e.OrderNumber, "UQ_Orders_OrderNumber").IsUnique();
+
+            entity.Property(e => e.CreatedAt).HasDefaultValueSql("(getdate())");
+            entity.Property(e => e.OrderNumber).HasMaxLength(50);
+            entity.Property(e => e.OrderStatus)
+                .HasMaxLength(30)
+                .HasDefaultValue("Pending");
+            entity.Property(e => e.ShippingAddress).HasMaxLength(500);
+            entity.Property(e => e.ShippingPhoneNumber).HasMaxLength(20);
+            entity.Property(e => e.ShippingRecipientName).HasMaxLength(100);
+            entity.Property(e => e.TotalAmount).HasColumnType("decimal(12, 2)");
+
+            entity.HasOne(d => d.Address).WithMany(p => p.TblOrders)
+                .HasForeignKey(d => d.AddressId)
+                .HasConstraintName("FK_Orders_UserAddresses");
+
+            entity.HasOne(d => d.User).WithMany(p => p.TblOrders)
+                .HasForeignKey(d => d.UserId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_Orders_Users");
+        });
+
+        modelBuilder.Entity<TblOrderItem>(entity =>
+        {
+            entity.HasKey(e => e.OrderItemId).HasName("PK__OrderIte__57ED06812BD815F3");
+
+            entity.ToTable("tblOrderItem");
+
+            entity.HasIndex(e => e.OrderId, "IX_OrderItems_OrderId");
+
+            entity.HasIndex(e => e.VariantId, "IX_OrderItems_VariantId");
+
+            entity.Property(e => e.ColorName).HasMaxLength(50);
+            entity.Property(e => e.ProductName).HasMaxLength(150);
+            entity.Property(e => e.SizeName).HasMaxLength(10);
+            entity.Property(e => e.Subtotal)
+                .HasComputedColumnSql("(CONVERT([decimal](12,2),[UnitPrice]*[Quantity]))", true)
+                .HasColumnType("decimal(12, 2)");
+            entity.Property(e => e.UnitPrice).HasColumnType("decimal(10, 2)");
+
+            entity.HasOne(d => d.Order).WithMany(p => p.TblOrderItems)
+                .HasForeignKey(d => d.OrderId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_OrderItems_Orders");
+
+            entity.HasOne(d => d.Variant).WithMany(p => p.TblOrderItems)
+                .HasForeignKey(d => d.VariantId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_OrderItems_ProductVariants");
+        });
+
+        modelBuilder.Entity<TblPayment>(entity =>
+        {
+            entity.HasKey(e => e.PaymentId).HasName("PK__Payments__9B556A382CBC1754");
+
+            entity.ToTable("tblPayment");
+
+            entity.HasIndex(e => e.OrderId, "IX_Payments_OrderId");
+
+            entity.HasIndex(e => e.PaymentStatus, "IX_Payments_PaymentStatus");
+
+            entity.Property(e => e.Amount).HasColumnType("decimal(12, 2)");
+            entity.Property(e => e.CreatedAt).HasDefaultValueSql("(getdate())");
+            entity.Property(e => e.PaymentMethod).HasMaxLength(20);
+            entity.Property(e => e.PaymentStatus)
+                .HasMaxLength(30)
+                .HasDefaultValue("Pending");
+            entity.Property(e => e.ScreenshotUrl).HasMaxLength(500);
+            entity.Property(e => e.TransactionReference).HasMaxLength(100);
+
+            entity.HasOne(d => d.Order).WithMany(p => p.TblPayments)
+                .HasForeignKey(d => d.OrderId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_Payments_Orders");
+
+            entity.HasOne(d => d.VerifiedByNavigation).WithMany(p => p.TblPayments)
+                .HasForeignKey(d => d.VerifiedBy)
+                .HasConstraintName("FK_Payments_VerifiedBy");
+        });
+
+        modelBuilder.Entity<TblProduct>(entity =>
+        {
+            entity.HasKey(e => e.ProductId).HasName("PK__Products__B40CC6CD07625542");
+
+            entity.ToTable("tblProduct");
+
+            entity.HasIndex(e => e.ProductName, "IX_Products_ProductName").HasFilter("([IsDeleted]=(0))");
+
+            entity.Property(e => e.BasePrice).HasColumnType("decimal(10, 2)");
+            entity.Property(e => e.CreatedAt).HasDefaultValueSql("(getdate())");
+            entity.Property(e => e.IsActive).HasDefaultValue(true);
+            entity.Property(e => e.ProductName).HasMaxLength(150);
+
+            entity.HasOne(d => d.DeletedByNavigation).WithMany(p => p.TblProducts)
+                .HasForeignKey(d => d.DeletedBy)
+                .HasConstraintName("FK_Products_DeletedBy");
+        });
+
+        modelBuilder.Entity<TblProductImage>(entity =>
+        {
+            entity.HasKey(e => e.ImageId).HasName("PK__ProductI__7516F70C3AC62530");
+
+            entity.ToTable("tblProductImage");
+
+            entity.HasIndex(e => e.ProductId, "IX_ProductImages_ProductId").HasFilter("([IsDeleted]=(0))");
+
+            entity.Property(e => e.CreatedAt).HasDefaultValueSql("(getdate())");
+            entity.Property(e => e.ImageUrl).HasMaxLength(500);
+
+            entity.HasOne(d => d.DeletedByNavigation).WithMany(p => p.TblProductImages)
+                .HasForeignKey(d => d.DeletedBy)
+                .HasConstraintName("FK_ProductImages_DeletedBy");
+
+            entity.HasOne(d => d.Product).WithMany(p => p.TblProductImages)
+                .HasForeignKey(d => d.ProductId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_ProductImages_Products");
+        });
+
+        modelBuilder.Entity<TblProductVariant>(entity =>
+        {
+            entity.HasKey(e => e.VariantId).HasName("PK__ProductV__0EA233840B0A84F5");
+
+            entity.ToTable("tblProductVariant");
+
+            entity.HasIndex(e => e.ProductId, "IX_ProductVariants_ProductId");
+
+            entity.HasIndex(e => e.Sku, "UQ_ProductVariants_SKU").IsUnique();
+
+            entity.HasIndex(e => new { e.ProductId, e.ColorId, e.SizeId }, "UX_ProductVariants_Combination_Active")
+                .IsUnique()
+                .HasFilter("([IsDeleted]=(0))");
+
+            entity.Property(e => e.CreatedAt).HasDefaultValueSql("(getdate())");
+            entity.Property(e => e.Price).HasColumnType("decimal(10, 2)");
+            entity.Property(e => e.Sku)
+                .HasMaxLength(50)
+                .HasColumnName("SKU");
+
+            entity.HasOne(d => d.Color).WithMany(p => p.TblProductVariants)
+                .HasForeignKey(d => d.ColorId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_ProductVariants_Colors");
+
+            entity.HasOne(d => d.DeletedByNavigation).WithMany(p => p.TblProductVariants)
+                .HasForeignKey(d => d.DeletedBy)
+                .HasConstraintName("FK_ProductVariants_DeletedBy");
+
+            entity.HasOne(d => d.Product).WithMany(p => p.TblProductVariants)
+                .HasForeignKey(d => d.ProductId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_ProductVariants_Products");
+
+            entity.HasOne(d => d.Size).WithMany(p => p.TblProductVariants)
+                .HasForeignKey(d => d.SizeId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_ProductVariants_Sizes");
+        });
+
+        modelBuilder.Entity<TblSize>(entity =>
+        {
+            entity.HasKey(e => e.SizeId).HasName("PK__Sizes__83BD097AE22DEF36");
+
+            entity.ToTable("tblSize");
+
+            entity.HasIndex(e => e.SizeName, "UX_Sizes_Name_Active")
+                .IsUnique()
+                .HasFilter("([IsDeleted]=(0))");
+
+            entity.Property(e => e.CreatedAt).HasDefaultValueSql("(getdate())");
+            entity.Property(e => e.SizeName).HasMaxLength(10);
+
+            entity.HasOne(d => d.DeletedByNavigation).WithMany(p => p.TblSizes)
+                .HasForeignKey(d => d.DeletedBy)
+                .HasConstraintName("FK_Sizes_DeletedBy");
+        });
+
+        modelBuilder.Entity<TblUser>(entity =>
+        {
+            entity.HasKey(e => e.UserId).HasName("PK__Users__1788CC4C32F9300B");
+
+            entity.ToTable("tblUser");
+
+            entity.HasIndex(e => e.Email, "UX_Users_Email_Active")
+                .IsUnique()
+                .HasFilter("([IsDeleted]=(0))");
+
+            entity.Property(e => e.CreatedAt).HasDefaultValueSql("(getdate())");
+            entity.Property(e => e.Email).HasMaxLength(150);
+            entity.Property(e => e.FullName).HasMaxLength(100);
+            entity.Property(e => e.PasswordHash).HasMaxLength(255);
+            entity.Property(e => e.Phone).HasMaxLength(20);
+            entity.Property(e => e.Role)
+                .HasMaxLength(20)
+                .HasDefaultValue("Customer");
+
+            entity.HasOne(d => d.DeletedByNavigation).WithMany(p => p.InverseDeletedByNavigation)
+                .HasForeignKey(d => d.DeletedBy)
+                .HasConstraintName("FK_Users_DeletedBy");
+        });
+
+        modelBuilder.Entity<TblUserAddress>(entity =>
+        {
+            entity.HasKey(e => e.AddressId).HasName("PK__UserAddr__091C2AFB3EB1B37B");
+
+            entity.ToTable("tblUserAddress");
+
+            entity.HasIndex(e => e.UserId, "IX_UserAddresses_UserId").HasFilter("([IsDeleted]=(0))");
+
+            entity.HasIndex(e => e.UserId, "UX_UserAddresses_Default")
+                .IsUnique()
+                .HasFilter("([IsDefault]=(1) AND [IsDeleted]=(0))");
+
+            entity.Property(e => e.AddressLabel)
+                .HasMaxLength(30)
+                .HasDefaultValue("Home");
+            entity.Property(e => e.AddressLine).HasMaxLength(255);
+            entity.Property(e => e.City).HasMaxLength(100);
+            entity.Property(e => e.CreatedAt).HasDefaultValueSql("(getdate())");
+            entity.Property(e => e.PhoneNumber).HasMaxLength(20);
+            entity.Property(e => e.PostalCode).HasMaxLength(20);
+            entity.Property(e => e.RecipientName).HasMaxLength(100);
+            entity.Property(e => e.StateOrRegion).HasMaxLength(100);
+            entity.Property(e => e.Township).HasMaxLength(100);
+
+            entity.HasOne(d => d.DeletedByNavigation).WithMany(p => p.TblUserAddressDeletedByNavigations)
+                .HasForeignKey(d => d.DeletedBy)
+                .HasConstraintName("FK_UserAddresses_DeletedBy");
+
+            entity.HasOne(d => d.User).WithMany(p => p.TblUserAddresses)
+                .HasForeignKey(d => d.UserId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_UserAddresses_Users");
+        });
+
+        OnModelCreatingPartial(modelBuilder);
+    }
+
+    partial void OnModelCreatingPartial(ModelBuilder modelBuilder);
+}
+
+
+

@@ -1,0 +1,58 @@
+using System;
+using System.Collections.Generic;
+
+namespace T_Shirt_Shop_Database.AppDbContextModels;
+
+public partial class TblUser
+{
+    public int UserId { get; set; }
+
+    public string FullName { get; set; } = null!;
+
+    public string Email { get; set; } = null!;
+
+    public string PasswordHash { get; set; } = null!;
+
+    public string? Phone { get; set; }
+
+    public string Role { get; set; } = null!;
+
+    public bool IsDeleted { get; set; }
+
+    public DateTime? DeletedAt { get; set; }
+
+    public int? DeletedBy { get; set; }
+
+    public DateTime CreatedAt { get; set; }
+
+    public DateTime? UpdatedAt { get; set; }
+
+    public virtual TblUser? DeletedByNavigation { get; set; }
+
+    public virtual ICollection<TblUser> InverseDeletedByNavigation { get; set; } = new List<TblUser>();
+
+    public virtual ICollection<TblCart> TblCartDeletedByNavigations { get; set; } = new List<TblCart>();
+
+    public virtual ICollection<TblCartItem> TblCartItems { get; set; } = new List<TblCartItem>();
+
+    public virtual ICollection<TblCart> TblCarts { get; set; } = new List<TblCart>();
+
+    public virtual ICollection<TblColor> TblColors { get; set; } = new List<TblColor>();
+
+    public virtual ICollection<TblOrder> TblOrders { get; set; } = new List<TblOrder>();
+
+    public virtual ICollection<TblPayment> TblPayments { get; set; } = new List<TblPayment>();
+
+    public virtual ICollection<TblProductImage> TblProductImages { get; set; } = new List<TblProductImage>();
+
+    public virtual ICollection<TblProductVariant> TblProductVariants { get; set; } = new List<TblProductVariant>();
+
+    public virtual ICollection<TblProduct> TblProducts { get; set; } = new List<TblProduct>();
+
+    public virtual ICollection<TblSize> TblSizes { get; set; } = new List<TblSize>();
+
+    public virtual ICollection<TblUserAddress> TblUserAddressDeletedByNavigations { get; set; } = new List<TblUserAddress>();
+
+    public virtual ICollection<TblUserAddress> TblUserAddresses { get; set; } = new List<TblUserAddress>();
+}
+

@@ -1,0 +1,16 @@
+## Visual Studio
+.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+## .NET build output
+**/bin/
+**/obj/
+
+## IDE and operating system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
