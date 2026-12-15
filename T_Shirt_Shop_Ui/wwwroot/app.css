@@ -1,19 +1,34 @@
+:root {
+    --color-main-background: #F7F5EF;
+    --color-card: #FFFFFF;
+    --color-primary: #292A26;
+    --color-accent: #879078;
+    --color-secondary-background: #E7E1D7;
+}
+
 html, body {
     font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    background-color: var(--color-main-background);
+    color: var(--color-primary);
 }
 
 a, .btn-link {
-    color: #006bb7;
+    color: var(--color-accent);
 }
 
 .btn-primary {
-    color: #fff;
-    background-color: #1b6ec2;
-    border-color: #1861ac;
+    color: var(--color-card);
+    background-color: var(--color-primary);
+    border-color: var(--color-primary);
 }
 
 .btn:focus, .btn:active:focus, .btn-link.nav-link:focus, .form-control:focus, .form-check-input:focus {
-  box-shadow: 0 0 0 0.1rem white, 0 0 0 0.25rem #258cfb;
+  box-shadow: 0 0 0 0.1rem var(--color-card), 0 0 0 0.25rem var(--color-accent);
+}
+
+.card {
+    background-color: var(--color-card);
+    border-color: var(--color-secondary-background);
 }
 
 .content {

@@ -18,6 +18,16 @@ This exception applies only to the existing development values. Do not introduce
 
 Keep shared utility code in the Shared project in a file named `DevCode.cs`. Use `this` on the first parameter of applicable static utility methods so callers can use extension-method syntax. Centralize page-size options, page-size control logic, and page-size validation in `DevCode.cs`, and require callers to reuse them rather than define duplicate behavior.
 
+## UI brand colors
+
+Use this palette for the shop UI. Define the colors as CSS custom properties in the shared stylesheet and reuse them in components:
+
+- Main background: `#F7F5EF`
+- Cards: `#FFFFFF`
+- Primary buttons and text: `#292A26`
+- Accent: `#879078`
+- Secondary background: `#E7E1D7`
+
 ## Server-to-server encryption
 
 For the IBanking → API Gateway → Backend flow, encrypt request and response business payloads on both hops with AES-256-GCM. Use independent key rings for IBanking ↔ Gateway and Gateway ↔ Backend. The Gateway decrypts and re-encrypts at each boundary. Follow the wire format in `docs/ebmb-encryption.md`.
