@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="6.6.2" />
+    <PackageReference Include="Serilog.AspNetCore" Version="10.0.0" />
+    <ProjectReference Include="..\..\T_Shirt_Shop_Database\T_Shirt_Shop_Database.csproj" />
+    <ProjectReference Include="..\..\T_Shirt_Shop_Domain\T_Shirt_Shop_Domain.csproj" />
+    <ProjectReference Include="..\..\T_Shirt_Shop_Model\T_Shirt_Shop_Model.csproj" />
+    <ProjectReference Include="..\..\T_Shirt_Shop_Shared\T_Shirt_Shop_Shared.csproj" />
+  </ItemGroup>
+
+</Project>

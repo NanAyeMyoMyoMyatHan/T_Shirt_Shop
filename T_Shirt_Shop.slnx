@@ -1,6 +1,6 @@
 <Solution>
   <Folder Name="/Backend/">
-    <Project Path="T_Shirt_Shop/T_Shirt_Shop_Api.csproj" />
+    <Project Path="Backend/T_Shirt_Shop_Api/T_Shirt_Shop_Api.csproj" />
     <Project Path="T_Shirt_Shop_Database/T_Shirt_Shop_Database.csproj" />
   </Folder>
   <Folder Name="/Backend/Domain/">
