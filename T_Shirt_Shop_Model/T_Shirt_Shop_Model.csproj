@@ -6,4 +6,8 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\T_Shirt_Shop_Shared\T_Shirt_Shop_Shared.csproj" />
+  </ItemGroup>
+
 </Project>

@@ -7,6 +7,7 @@
     <Project Path="T_Shirt_Shop_Domain/T_Shirt_Shop_Domain.csproj" />
     <Project Path="T_Shirt_Shop_Domain_Test/T_Shirt_Shop_Domain_Test.csproj" />
     <Project Path="T_Shirt_Shop_Model/T_Shirt_Shop_Model.csproj" />
+    <Project Path="T_Shirt_Shop_Shared/T_Shirt_Shop_Shared.csproj" />
   </Folder>
   <Folder Name="/FrontEnd/">
     <Project Path="T_Shirt_Shop_Ui/T_Shirt_Shop_Ui.csproj" />
