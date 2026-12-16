@@ -2,9 +2,9 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 using T_Shirt_Shop_Database.AppDbContextModels;
 
-namespace T_Shirt_Shop_Domain.Features.User;
+namespace T_Shirt_Shop_Domain.Features.Admin.User;
 
-internal static class UserPasswordHasher
+public static class UserPasswordHasher
 {
     private static readonly PasswordHasher<TblUser> PasswordHasher = new(Options.Create(new PasswordHasherOptions
     {
@@ -14,6 +14,11 @@ internal static class UserPasswordHasher
     public static string HashPassword(TblUser user, string password)
     {
         return PasswordHasher.HashPassword(user, password);
+    }
+
+    public static PasswordVerificationResult VerifyPassword(TblUser user, string providedPassword)
+    {
+        return PasswordHasher.VerifyHashedPassword(user, user.PasswordHash, providedPassword);
     }
 }
 

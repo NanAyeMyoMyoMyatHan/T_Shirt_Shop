@@ -1,11 +1,18 @@
 using System.Net.Mail;
+using System.Text.RegularExpressions;
 using T_Shirt_Shop_Model.Features.Users;
 using T_Shirt_Shop_Shared;
 
-namespace T_Shirt_Shop_Domain.Features.User;
+namespace T_Shirt_Shop_Domain.Features.Admin.User;
 
-public sealed class UserValidationPolicy
+public sealed partial class UserValidationPolicy
 {
+    [GeneratedRegex(@"^[A-Za-z0-9._@-]+$")]
+    private static partial Regex AllowedUsernamePattern();
+
+    [GeneratedRegex(@"^[A-Za-z\s.'-]+$")]
+    private static partial Regex AllowedFullNamePattern();
+
     public Result<bool> ValidateCreate(CreateUserRequestModel? request)
     {
         try
@@ -15,12 +22,20 @@ public sealed class UserValidationPolicy
                 return Result<bool>.ValidationError("User details were not provided.");
             }
 
-            if (string.IsNullOrWhiteSpace(request.FullName))
+            var fullName = request.FullName?.Trim();
+            if (string.IsNullOrWhiteSpace(fullName) || !AllowedFullNamePattern().IsMatch(fullName))
             {
-                return Result<bool>.ValidationError("Full name is required.");
+                return Result<bool>.ValidationError("Full name is required and must contain English letters only.");
             }
 
-            if (!IsValidEmail(request.Email))
+            if (!string.IsNullOrWhiteSpace(request.Username)
+                && !AllowedUsernamePattern().IsMatch(request.Username.Trim()))
+            {
+                return Result<bool>.ValidationError(
+                    "Username must contain only English letters, numbers, or . _ @ - without spaces.");
+            }
+
+            if (!IsValidEmail(request.Email?.Trim()))
             {
                 return Result<bool>.ValidationError("Enter a valid email address.");
             }
@@ -30,9 +45,14 @@ public sealed class UserValidationPolicy
                 return Result<bool>.ValidationError("Password is required.");
             }
 
-            if (!IsValidPhone(request.Phone))
+            if (!IsValidPhone(request.Phone?.Trim()))
             {
                 return Result<bool>.ValidationError("Phone number must contain digits only.");
+            }
+
+            if (string.IsNullOrWhiteSpace(request.Role))
+            {
+                return Result<bool>.ValidationError("Please select a role.");
             }
 
             return Result<bool>.Success(true);
@@ -52,17 +72,18 @@ public sealed class UserValidationPolicy
                 return Result<bool>.ValidationError("User ID must be a positive number.");
             }
 
-            if (string.IsNullOrWhiteSpace(request.FullName))
+            var fullName = request.FullName?.Trim();
+            if (string.IsNullOrWhiteSpace(fullName) || !AllowedFullNamePattern().IsMatch(fullName))
             {
-                return Result<bool>.ValidationError("Full name is required.");
+                return Result<bool>.ValidationError("Full name is required and must contain English letters only.");
             }
 
-            if (!IsValidEmail(request.Email))
+            if (!IsValidEmail(request.Email?.Trim()))
             {
                 return Result<bool>.ValidationError("Enter a valid email address.");
             }
 
-            if (!IsValidPhone(request.Phone))
+            if (!IsValidPhone(request.Phone?.Trim()))
             {
                 return Result<bool>.ValidationError("Phone number must contain digits only.");
             }
@@ -105,4 +126,3 @@ public sealed class UserValidationPolicy
         return string.IsNullOrWhiteSpace(phone) || phone.All(char.IsDigit);
     }
 }
-
