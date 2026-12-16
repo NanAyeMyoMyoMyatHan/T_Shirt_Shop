@@ -1,0 +1,242 @@
+@page "/admin/users/create"
+@attribute [Authorize]
+@using System.ComponentModel.DataAnnotations
+@inject ApiServices ApiServices
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager Navigation
+
+<PageTitle>Create User - EVERYDAY</PageTitle>
+
+<PermissionGate PermissionCode="USER_CREATE">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+        <div>
+            <h1 class="h3 fw-semibold mb-1">Create User</h1>
+            <p class="text-muted mb-0">Add a new user or staff account with a dynamic role.</p>
+        </div>
+        <a class="btn everyday-btn-outline" href="/admin/users">Back to Users</a>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(_message))
+    {
+        <div class="alert @(_isError ? "everyday-alert-danger" : "everyday-alert-info") mb-4" role="alert">
+            @_message
+        </div>
+    }
+
+    <div class="everyday-card p-4" style="max-width: 760px;">
+        @if (_isLoadingRoles)
+        {
+            <p class="mb-0">Loading roles...</p>
+        }
+        else
+        {
+            <EditForm Model="_formModel" OnValidSubmit="HandleCreateAsync">
+                <DataAnnotationsValidator />
+
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label everyday-label" for="fullNameInput">Full Name</label>
+                        <InputText id="fullNameInput"
+                                   class="form-control everyday-input"
+                                   @bind-Value="_formModel.FullName"
+                                   placeholder="English letters only"
+                                   disabled="@_isSaving" />
+                        <ValidationMessage For="() => _formModel.FullName" class="everyday-validation" />
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label everyday-label" for="usernameInput">
+                            Username @(SelectedRoleRequiresUsername ? "(Required for selected role)" : "(Optional)")
+                        </label>
+                        <InputText id="usernameInput"
+                                   class="form-control everyday-input"
+                                   @bind-Value="_formModel.Username"
+                                   placeholder="e.g. staff.john"
+                                   disabled="@_isSaving" />
+                        <ValidationMessage For="() => _formModel.Username" class="everyday-validation" />
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label everyday-label" for="emailInput">Email</label>
+                        <InputText id="emailInput"
+                                   class="form-control everyday-input"
+                                   @bind-Value="_formModel.Email"
+                                   placeholder="user@everyday.local"
+                                   disabled="@_isSaving" />
+                        <ValidationMessage For="() => _formModel.Email" class="everyday-validation" />
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label everyday-label" for="phoneInput">Phone (Optional, digits only)</label>
+                        <InputText id="phoneInput"
+                                   class="form-control everyday-input"
+                                   @bind-Value="_formModel.Phone"
+                                   placeholder="09xxxxxxxxx"
+                                   disabled="@_isSaving" />
+                        <ValidationMessage For="() => _formModel.Phone" class="everyday-validation" />
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label everyday-label" for="roleSelect">Role</label>
+                        <InputSelect id="roleSelect"
+                                     class="form-select everyday-input"
+                                     @bind-Value="_formModel.Role"
+                                     disabled="@_isSaving">
+                            @foreach (var role in _roles)
+                            {
+                                <option value="@role.RoleName">
+                                    @role.RoleName @(role.IsAdminAccess ? "(Admin Portal)" : "(Customer)")
+                                </option>
+                            }
+                        </InputSelect>
+                        <ValidationMessage For="() => _formModel.Role" class="everyday-validation" />
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label everyday-label" for="passwordInput">Password</label>
+                        <div class="input-group">
+                            <InputText id="passwordInput"
+                                       type="@(_showPassword ? "text" : "password")"
+                                       class="form-control everyday-input"
+                                       @bind-Value="_formModel.Password"
+                                       placeholder="Enter password"
+                                       disabled="@_isSaving" />
+                            <button type="button"
+                                    class="btn everyday-toggle-btn"
+                                    @onclick="TogglePasswordVisibility"
+                                    disabled="@_isSaving">
+                                @(_showPassword ? "Hide" : "Show")
+                            </button>
+                        </div>
+                        <ValidationMessage For="() => _formModel.Password" class="everyday-validation" />
+                    </div>
+
+                    <div class="col-12">
+                        <div class="form-check">
+                            <InputCheckbox id="isActiveCheck"
+                                           class="form-check-input darker-border-checkbox"
+                                           @bind-Value="_formModel.IsActive"
+                                           disabled="@_isSaving" />
+                            <label class="form-check-label" for="isActiveCheck">
+                                Account is active and allowed to sign in
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="d-flex gap-2 mt-4">
+                    <button type="submit" class="btn everyday-btn-accent px-4" disabled="@_isSaving">
+                        @(_isSaving ? "Creating..." : "Create User")
+                    </button>
+                    <a class="btn everyday-btn-outline px-4" href="/admin/users">Cancel</a>
+                </div>
+            </EditForm>
+        }
+    </div>
+</PermissionGate>
+
+@code {
+    private CreateUserFormModel _formModel = new();
+    private IReadOnlyList<RoleOptionModel> _roles = Array.Empty<RoleOptionModel>();
+    private bool _isLoadingRoles = true;
+    private bool _isSaving;
+    private bool _showPassword;
+    private bool _isError;
+    private string? _message;
+
+    private bool SelectedRoleRequiresUsername =>
+        _roles.Any(r => string.Equals(r.RoleName, _formModel.Role, StringComparison.OrdinalIgnoreCase) && r.IsAdminAccess);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        if (!authState.User.HasPermission("USER_CREATE"))
+        {
+            _isLoadingRoles = false;
+            return;
+        }
+
+        var result = await ApiServices.GetRolesAsync();
+        if (result.IsSuccess && result.Data is not null)
+        {
+            _roles = result.Data.Roles;
+            if (_roles.Count > 0 && !_roles.Any(r => r.RoleName == _formModel.Role))
+            {
+                _formModel.Role = _roles[0].RoleName;
+            }
+        }
+        else
+        {
+            _isError = true;
+            _message = result.Message;
+        }
+
+        _isLoadingRoles = false;
+    }
+
+    private void TogglePasswordVisibility()
+    {
+        _showPassword = !_showPassword;
+    }
+
+    private async Task HandleCreateAsync()
+    {
+        _isSaving = true;
+        _message = null;
+        _isError = false;
+
+        var request = new CreateUserRequestModel
+        {
+            FullName = _formModel.FullName.Trim(),
+            Username = string.IsNullOrWhiteSpace(_formModel.Username) ? null : _formModel.Username.Trim(),
+            Email = _formModel.Email.Trim(),
+            Password = _formModel.Password,
+            Phone = string.IsNullOrWhiteSpace(_formModel.Phone) ? null : _formModel.Phone.Trim(),
+            Role = _formModel.Role,
+            IsActive = _formModel.IsActive
+        };
+
+        var result = await ApiServices.CreateUserAsync(request);
+        if (result.IsSuccess)
+        {
+            _formModel = new CreateUserFormModel
+            {
+                Role = _roles.FirstOrDefault()?.RoleName ?? "Customer",
+                IsActive = true
+            };
+            _message = result.Message;
+        }
+        else
+        {
+            _isError = true;
+            _message = result.Message;
+        }
+
+        _isSaving = false;
+    }
+
+    private sealed class CreateUserFormModel
+    {
+        [Required(ErrorMessage = "Full name is required.")]
+        [RegularExpression(@"^[A-Za-z\s.'-]+$", ErrorMessage = "Full name must contain English letters only.")]
+        public string FullName { get; set; } = string.Empty;
+
+        [RegularExpression(@"^$|^[A-Za-z0-9._@-]+$", ErrorMessage = "Username must contain only English letters, numbers, or . _ @ - without spaces.")]
+        public string? Username { get; set; }
+
+        [Required(ErrorMessage = "Email is required.")]
+        [EmailAddress(ErrorMessage = "Enter a valid email address.")]
+        public string Email { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Password is required.")]
+        public string Password { get; set; } = string.Empty;
+
+        [RegularExpression(@"^$|^\d+$", ErrorMessage = "Phone number must contain digits only.")]
+        public string? Phone { get; set; }
+
+        [Required(ErrorMessage = "Role is required.")]
+        public string Role { get; set; } = "Customer";
+
+        public bool IsActive { get; set; } = true;
+    }
+}

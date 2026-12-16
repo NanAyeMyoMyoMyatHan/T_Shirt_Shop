@@ -1,0 +1,192 @@
+@page "/admin/dashboard"
+@attribute [Authorize]
+@inject ApiServices ApiServices
+@inject CustomAuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Admin Dashboard - EVERYDAY</PageTitle>
+
+<PermissionGate PermissionCode="DASHBOARD_VIEW">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+        <div>
+            <h1 class="h3 fw-semibold mb-1">Admin Dashboard</h1>
+            <p class="text-muted mb-0">Overview of your EVERYDAY store and active permissions.</p>
+        </div>
+        <button type="button"
+                class="btn everyday-btn-accent"
+                @onclick="RefreshPermissionsAsync"
+                disabled="@_isRefreshingPermissions">
+            @(_isRefreshingPermissions ? "Refreshing..." : "Refresh Permissions")
+        </button>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(_statusMessage))
+    {
+        <div class="alert @(_isError ? "everyday-alert-danger" : "everyday-alert-info") mb-4" role="alert">
+            @_statusMessage
+        </div>
+    }
+
+    @if (_isLoading)
+    {
+        <div class="everyday-card p-4">Loading dashboard...</div>
+    }
+    else
+    {
+        @if (_summary is not null)
+        {
+            <div class="row g-3 mb-4">
+                <div class="col-12 col-sm-6 col-xl-3">
+                    <div class="everyday-card p-3 h-100">
+                        <div class="everyday-stat-label">Total Users</div>
+                        <div class="everyday-stat-value">@_summary.TotalUsers</div>
+                    </div>
+                </div>
+                <div class="col-12 col-sm-6 col-xl-3">
+                    <div class="everyday-card p-3 h-100">
+                        <div class="everyday-stat-label">Total Products</div>
+                        <div class="everyday-stat-value">@_summary.TotalProducts</div>
+                    </div>
+                </div>
+                <div class="col-12 col-sm-6 col-xl-3">
+                    <div class="everyday-card p-3 h-100">
+                        <div class="everyday-stat-label">Total Orders</div>
+                        <div class="everyday-stat-value">@_summary.TotalOrders</div>
+                    </div>
+                </div>
+                <div class="col-12 col-sm-6 col-xl-3">
+                    <div class="everyday-card p-3 h-100">
+                        <div class="everyday-stat-label">Pending Payments</div>
+                        <div class="everyday-stat-value">@_summary.PendingPayments</div>
+                    </div>
+                </div>
+            </div>
+        }
+
+        @if (_currentAdmin is not null)
+        {
+            <div class="row g-3">
+                <div class="col-12 col-lg-5">
+                    <div class="everyday-card p-4 h-100">
+                        <h2 class="h5 fw-semibold mb-3">Signed-In Admin</h2>
+                        <dl class="row mb-0">
+                            <dt class="col-sm-4">Name</dt>
+                            <dd class="col-sm-8">@_currentAdmin.User.FullName</dd>
+
+                            <dt class="col-sm-4">Username</dt>
+                            <dd class="col-sm-8">@_currentAdmin.User.Username</dd>
+
+                            <dt class="col-sm-4">Email</dt>
+                            <dd class="col-sm-8">@_currentAdmin.User.Email</dd>
+
+                            <dt class="col-sm-4">Role</dt>
+                            <dd class="col-sm-8">
+                                <span class="badge everyday-role-badge">@_currentAdmin.Role.RoleName</span>
+                            </dd>
+                        </dl>
+                    </div>
+                </div>
+                <div class="col-12 col-lg-7">
+                    <div class="everyday-card p-4 h-100">
+                        <h2 class="h5 fw-semibold mb-3">
+                            Assigned Permissions (@_currentAdmin.Permissions.Count)
+                        </h2>
+                        @if (_currentAdmin.Permissions.Count == 0)
+                        {
+                            <p class="text-muted mb-0">No permissions assigned to this role.</p>
+                        }
+                        else
+                        {
+                            <div class="d-flex flex-wrap gap-2">
+                                @foreach (var permission in _currentAdmin.Permissions)
+                                {
+                                    <span class="everyday-perm-chip">@permission</span>
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+    }
+</PermissionGate>
+
+@code {
+    private GetAdminDashboardResponseModel? _summary;
+    private GetCurrentAdminResponseModel? _currentAdmin;
+    private bool _isLoading = true;
+    private bool _isRefreshingPermissions;
+    private bool _isError;
+    private string? _statusMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        if (!authState.User.HasPermission("DASHBOARD_VIEW"))
+        {
+            _isLoading = false;
+            return;
+        }
+
+        await LoadDashboardAsync();
+    }
+
+    private async Task LoadDashboardAsync()
+    {
+        _isLoading = true;
+        _statusMessage = null;
+        _isError = false;
+
+        var adminTask = ApiServices.GetCurrentAdminAsync();
+        var summaryTask = ApiServices.GetDashboardSummaryAsync();
+        await Task.WhenAll(adminTask, summaryTask);
+
+        var adminResult = await adminTask;
+        var summaryResult = await summaryTask;
+
+        if (adminResult.IsSuccess && adminResult.Data is not null)
+        {
+            _currentAdmin = adminResult.Data;
+        }
+        else
+        {
+            _isError = true;
+            _statusMessage = adminResult.Message;
+        }
+
+        if (summaryResult.IsSuccess && summaryResult.Data is not null)
+        {
+            _summary = summaryResult.Data;
+        }
+        else if (string.IsNullOrWhiteSpace(_statusMessage))
+        {
+            _isError = true;
+            _statusMessage = summaryResult.Message;
+        }
+
+        _isLoading = false;
+    }
+
+    private async Task RefreshPermissionsAsync()
+    {
+        _isRefreshingPermissions = true;
+        _statusMessage = null;
+        _isError = false;
+
+        var refreshed = await AuthStateProvider.RefreshPermissionsAsync();
+        if (refreshed)
+        {
+            await LoadDashboardAsync();
+            if (!_isError)
+            {
+                _statusMessage = "Permissions refreshed from the server.";
+            }
+        }
+        else
+        {
+            _isError = true;
+            _statusMessage = "Your session is no longer valid. Please sign in again.";
+        }
+
+        _isRefreshingPermissions = false;
+    }
+}

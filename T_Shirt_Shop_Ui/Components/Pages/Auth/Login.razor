@@ -1,0 +1,146 @@
+@page "/login"
+@layout AuthLayout
+@attribute [AllowAnonymous]
+@using System.ComponentModel.DataAnnotations
+@inject ApiServices ApiServices
+@inject AuthSessionStore SessionStore
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager Navigation
+
+<PageTitle>Admin Login - EVERYDAY</PageTitle>
+
+<div class="everyday-login-wrapper">
+    <div class="everyday-login-card">
+        <div class="text-center mb-4">
+            <div class="everyday-brand-mark">EVERYDAY</div>
+            <p class="everyday-tagline">ESSENTIAL T-SHIRTS &middot; ADMIN PORTAL</p>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(_errorMessage))
+        {
+            <div class="alert everyday-alert-danger mb-3" role="alert">
+                @_errorMessage
+            </div>
+        }
+
+        <EditForm Model="_formModel" OnValidSubmit="HandleLoginAsync" FormName="AdminLoginForm">
+            <DataAnnotationsValidator />
+
+            <div class="mb-3">
+                <label class="form-label everyday-label" for="usernameInput">Username</label>
+                <InputText id="usernameInput"
+                           class="form-control everyday-input"
+                           @bind-Value="_formModel.Username"
+                           placeholder="Enter admin username"
+                           autocomplete="username"
+                           disabled="@_isSubmitting" />
+                <ValidationMessage For="() => _formModel.Username" class="everyday-validation" />
+            </div>
+
+            <div class="mb-4">
+                <label class="form-label everyday-label" for="passwordInput">Password</label>
+                <div class="input-group">
+                    <InputText id="passwordInput"
+                               type="@(_showPassword ? "text" : "password")"
+                               class="form-control everyday-input"
+                               @bind-Value="_formModel.Password"
+                               placeholder="Enter password"
+                               autocomplete="current-password"
+                               disabled="@_isSubmitting" />
+                    <button type="button"
+                            class="btn everyday-toggle-btn"
+                            @onclick="TogglePasswordVisibility"
+                            disabled="@_isSubmitting"
+                            aria-label="@(_showPassword ? "Hide password" : "Show password")">
+                        @(_showPassword ? "Hide" : "Show")
+                    </button>
+                </div>
+                <ValidationMessage For="() => _formModel.Password" class="everyday-validation" />
+            </div>
+
+            <button type="submit"
+                    class="btn everyday-btn-accent w-100 py-2 fw-semibold"
+                    disabled="@_isSubmitting">
+                @if (_isSubmitting)
+                {
+                    <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                    <span>Signing in...</span>
+                }
+                else
+                {
+                    <span>Sign In</span>
+                }
+            </button>
+        </EditForm>
+
+        <div class="everyday-login-footer text-center mt-4">
+            <small>Authorized personnel only &middot; Dynamic RBAC secured</small>
+        </div>
+    </div>
+</div>
+
+@code {
+    private readonly LoginFormModel _formModel = new();
+    private bool _showPassword;
+    private bool _isSubmitting;
+    private string? _errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        if (authState.User.Identity?.IsAuthenticated == true)
+        {
+            Navigation.NavigateTo("/admin/dashboard", replace: true);
+        }
+    }
+
+    private void TogglePasswordVisibility()
+    {
+        _showPassword = !_showPassword;
+    }
+
+    private async Task HandleLoginAsync()
+    {
+        _errorMessage = null;
+        _isSubmitting = true;
+
+        try
+        {
+            var request = new LoginRequestModel
+            {
+                Username = _formModel.Username.Trim(),
+                Password = _formModel.Password
+            };
+
+            var result = await ApiServices.LoginAsync(request);
+            if (!result.IsSuccess || result.Data is null)
+            {
+                _errorMessage = string.IsNullOrWhiteSpace(result.Message)
+                    ? "Unable to sign in. Please check your credentials."
+                    : result.Message;
+                return;
+            }
+
+            var handoffKey = SessionStore.CreatePendingHandoff(result.Data);
+            Navigation.NavigateTo($"/bff/complete-login?key={Uri.EscapeDataString(handoffKey)}", forceLoad: true);
+        }
+        catch
+        {
+            _errorMessage = "An unexpected error occurred while signing in. Please try again.";
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
+    private sealed class LoginFormModel
+    {
+        [Required(ErrorMessage = "Username is required.")]
+        [RegularExpression(@"^[A-Za-z0-9._@-]+$", ErrorMessage = "Username must contain only English letters, numbers, or . _ @ - without spaces.")]
+        public string Username { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Password is required.")]
+        public string Password { get; set; } = string.Empty;
+    }
+}

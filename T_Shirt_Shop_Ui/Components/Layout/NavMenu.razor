@@ -1,6 +1,6 @@
 ﻿<div class="top-row ps-3 navbar navbar-dark">
     <div class="container-fluid">
-        <a class="navbar-brand" href="">T_Shirt_Shop_Ui</a>
+        <a class="navbar-brand fw-semibold tracking-wide" href="/admin/dashboard">EVERYDAY</a>
     </div>
 </div>
 
@@ -8,23 +8,75 @@
 
 <div class="nav-scrollable" onclick="document.querySelector('.navbar-toggler').click()">
     <nav class="flex-column">
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
-                <span class="bi bi-house-door-fill-nav-menu" aria-hidden="true"></span> Home
-            </NavLink>
-        </div>
+        <AuthorizeView>
+            <Authorized>
+                @if (context.User.HasPermission("DASHBOARD_VIEW"))
+                {
+                    <div class="nav-item px-3">
+                        <NavLink class="nav-link" href="/admin/dashboard" Match="NavLinkMatch.All">
+                            <span class="bi bi-house-door-fill-nav-menu" aria-hidden="true"></span> Dashboard
+                        </NavLink>
+                    </div>
+                }
 
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="counter">
-                <span class="bi bi-plus-square-fill-nav-menu" aria-hidden="true"></span> Counter
-            </NavLink>
-        </div>
+                @if (context.User.HasPermission("USER_VIEW"))
+                {
+                    <div class="nav-item px-3">
+                        <NavLink class="nav-link" href="/admin/users" Match="NavLinkMatch.All">
+                            <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Users
+                        </NavLink>
+                    </div>
+                }
 
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="weather">
-                <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Weather
-            </NavLink>
-        </div>
+                @if (context.User.HasPermission("USER_CREATE"))
+                {
+                    <div class="nav-item px-3">
+                        <NavLink class="nav-link" href="/admin/users/create" Match="NavLinkMatch.All">
+                            <span class="bi bi-plus-square-fill-nav-menu" aria-hidden="true"></span> Create User
+                        </NavLink>
+                    </div>
+                }
+
+                @if (context.User.HasPermission("PRODUCT_VIEW"))
+                {
+                    <div class="nav-item px-3">
+                        <NavLink class="nav-link" href="/admin/dashboard#products">
+                            <span class="bi bi-plus-square-fill-nav-menu" aria-hidden="true"></span> Products
+                        </NavLink>
+                    </div>
+                }
+
+                @if (context.User.HasPermission("ORDER_VIEW"))
+                {
+                    <div class="nav-item px-3">
+                        <NavLink class="nav-link" href="/admin/dashboard#orders">
+                            <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Orders
+                        </NavLink>
+                    </div>
+                }
+
+                @if (context.User.HasPermission("PAYMENT_VIEW"))
+                {
+                    <div class="nav-item px-3">
+                        <NavLink class="nav-link" href="/admin/dashboard#payments">
+                            <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Payments
+                        </NavLink>
+                    </div>
+                }
+
+                <div class="nav-item px-3 mt-3">
+                    <a class="nav-link" href="/bff/logout">
+                        Logout
+                    </a>
+                </div>
+            </Authorized>
+            <NotAuthorized>
+                <div class="nav-item px-3">
+                    <NavLink class="nav-link" href="/login">
+                        Sign In
+                    </NavLink>
+                </div>
+            </NotAuthorized>
+        </AuthorizeView>
     </nav>
 </div>
-

@@ -1,4 +1,7 @@
 ﻿@inherits LayoutComponentBase
+@inject ApiServices ApiServices
+@inject CustomAuthenticationStateProvider AuthStateProvider
+@inject NavigationManager Navigation
 
 <div class="page">
     <div class="sidebar">
@@ -7,10 +10,27 @@
 
     <main>
         <div class="top-row px-4">
-            <a href="https://learn.microsoft.com/aspnet/core/" target="_blank">About</a>
+            <AuthorizeView>
+                <Authorized>
+                    <div class="d-flex align-items-center gap-3 w-100 justify-content-end">
+                        <span class="everyday-user-pill">
+                            @context.User.Identity?.Name (@context.User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value)
+                        </span>
+                        <button type="button"
+                                class="btn btn-sm everyday-btn-outline"
+                                @onclick="HandleLogoutAsync"
+                                disabled="@_isLoggingOut">
+                            @(_isLoggingOut ? "Signing out..." : "Logout")
+                        </button>
+                    </div>
+                </Authorized>
+                <NotAuthorized>
+                    <a class="btn btn-sm everyday-btn-accent" href="/login">Sign In</a>
+                </NotAuthorized>
+            </AuthorizeView>
         </div>
 
-        <article class="content px-4">
+        <article class="content px-4 pb-5">
             @Body
         </article>
     </main>
@@ -21,3 +41,29 @@
     <a href="" class="reload">Reload</a>
     <a class="dismiss">🗙</a>
 </div>
+
+@code {
+    private bool _isLoggingOut;
+
+    private async Task HandleLogoutAsync()
+    {
+        if (_isLoggingOut)
+        {
+            return;
+        }
+
+        _isLoggingOut = true;
+        try
+        {
+            var state = await AuthStateProvider.GetAuthenticationStateAsync();
+            var sessionId = state.User.FindFirst(CustomAuthenticationStateProvider.SessionIdClaimType)?.Value;
+
+            await ApiServices.LogoutAsync(sessionId);
+            AuthStateProvider.NotifyLoggedOut(sessionId);
+        }
+        finally
+        {
+            Navigation.NavigateTo("/bff/logout", forceLoad: true);
+        }
+    }
+}

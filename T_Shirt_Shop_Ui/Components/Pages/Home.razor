@@ -1,7 +1,22 @@
-﻿@page "/"
+@page "/"
+@attribute [AllowAnonymous]
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager Navigation
 
-<PageTitle>Home</PageTitle>
+<PageTitle>EVERYDAY - Admin Portal</PageTitle>
 
-<h1>Hello, world!</h1>
+<div class="everyday-auth-loading">
+    <p>Redirecting...</p>
+</div>
 
-Welcome to your new app.
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthStateProvider.GetAuthenticationStateAsync();
+        var destination = state.User.Identity?.IsAuthenticated == true
+            ? "/admin/dashboard"
+            : "/login";
+
+        Navigation.NavigateTo(destination, replace: true);
+    }
+}

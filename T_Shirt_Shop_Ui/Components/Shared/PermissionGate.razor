@@ -1,0 +1,30 @@
+<AuthorizeView>
+    <Authorized>
+        @if (context.User.HasPermission(PermissionCode))
+        {
+            @ChildContent
+        }
+        else if (DeniedContent is not null)
+        {
+            @DeniedContent
+        }
+        else if (ShowDefaultDenied)
+        {
+            <AccessDenied />
+        }
+    </Authorized>
+</AuthorizeView>
+
+@code {
+    [Parameter, EditorRequired]
+    public string PermissionCode { get; set; } = string.Empty;
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    [Parameter]
+    public RenderFragment? DeniedContent { get; set; }
+
+    [Parameter]
+    public bool ShowDefaultDenied { get; set; } = true;
+}
