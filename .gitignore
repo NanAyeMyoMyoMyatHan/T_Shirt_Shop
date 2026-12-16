@@ -8,6 +8,7 @@
 ## .NET build output
 **/bin/
 **/obj/
+**/logs/
 
 ## IDE and operating system files
 .vscode/
