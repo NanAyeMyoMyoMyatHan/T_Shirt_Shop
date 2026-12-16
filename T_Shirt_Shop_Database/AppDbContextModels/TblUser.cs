@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 
 namespace T_Shirt_Shop_Database.AppDbContextModels;
@@ -27,15 +27,21 @@ public partial class TblUser
 
     public DateTime? UpdatedAt { get; set; }
 
+    public string? Username { get; set; }
+
+    public bool IsActive { get; set; }
+
     public virtual TblUser? DeletedByNavigation { get; set; }
 
     public virtual ICollection<TblUser> InverseDeletedByNavigation { get; set; } = new List<TblUser>();
+
+    public virtual TblRole RoleNavigation { get; set; } = null!;
 
     public virtual ICollection<TblCart> TblCartDeletedByNavigations { get; set; } = new List<TblCart>();
 
     public virtual ICollection<TblCartItem> TblCartItems { get; set; } = new List<TblCartItem>();
 
-    public virtual ICollection<TblCart> TblCarts { get; set; } = new List<TblCart>();
+    public virtual TblCart? TblCartUser { get; set; }
 
     public virtual ICollection<TblColor> TblColors { get; set; } = new List<TblColor>();
 
@@ -49,10 +55,11 @@ public partial class TblUser
 
     public virtual ICollection<TblProduct> TblProducts { get; set; } = new List<TblProduct>();
 
+    public virtual ICollection<TblRevokedToken> TblRevokedTokens { get; set; } = new List<TblRevokedToken>();
+
     public virtual ICollection<TblSize> TblSizes { get; set; } = new List<TblSize>();
 
     public virtual ICollection<TblUserAddress> TblUserAddressDeletedByNavigations { get; set; } = new List<TblUserAddress>();
 
-    public virtual ICollection<TblUserAddress> TblUserAddresses { get; set; } = new List<TblUserAddress>();
+    public virtual TblUserAddress? TblUserAddressUser { get; set; }
 }
-

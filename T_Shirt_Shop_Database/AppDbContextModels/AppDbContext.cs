@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,7 +11,7 @@ public partial class AppDbContext : DbContext
     {
     }
 
-    public virtual DbSet<TblCart> TblCarts { get; set; } = null!;
+    public virtual DbSet<TblCart> TblCarts { get; set; }
 
     public virtual DbSet<TblCartItem> TblCartItems { get; set; }
 
@@ -23,11 +23,19 @@ public partial class AppDbContext : DbContext
 
     public virtual DbSet<TblPayment> TblPayments { get; set; }
 
+    public virtual DbSet<TblPermission> TblPermissions { get; set; }
+
     public virtual DbSet<TblProduct> TblProducts { get; set; }
 
     public virtual DbSet<TblProductImage> TblProductImages { get; set; }
 
     public virtual DbSet<TblProductVariant> TblProductVariants { get; set; }
+
+    public virtual DbSet<TblRevokedToken> TblRevokedTokens { get; set; }
+
+    public virtual DbSet<TblRole> TblRoles { get; set; }
+
+    public virtual DbSet<TblRolePermission> TblRolePermissions { get; set; }
 
     public virtual DbSet<TblSize> TblSizes { get; set; }
 
@@ -53,8 +61,8 @@ public partial class AppDbContext : DbContext
                 .HasForeignKey(d => d.DeletedBy)
                 .HasConstraintName("FK_Carts_DeletedBy");
 
-            entity.HasOne(d => d.User).WithMany(p => p.TblCarts)
-                .HasForeignKey(d => d.UserId)
+            entity.HasOne(d => d.User).WithOne(p => p.TblCartUser)
+                .HasForeignKey<TblCart>(d => d.UserId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_Carts_Users");
         });
@@ -195,6 +203,21 @@ public partial class AppDbContext : DbContext
                 .HasConstraintName("FK_Payments_VerifiedBy");
         });
 
+        modelBuilder.Entity<TblPermission>(entity =>
+        {
+            entity.HasKey(e => e.PermissionId).HasName("PK_Permissions");
+
+            entity.ToTable("tblPermission");
+
+            entity.HasIndex(e => e.PermissionCode, "UQ_Permissions_PermissionCode").IsUnique();
+
+            entity.Property(e => e.CreatedAt).HasDefaultValueSql("(getutcdate())");
+            entity.Property(e => e.IsActive).HasDefaultValue(true);
+            entity.Property(e => e.ModuleName).HasMaxLength(50);
+            entity.Property(e => e.PermissionCode).HasMaxLength(100);
+            entity.Property(e => e.PermissionName).HasMaxLength(100);
+        });
+
         modelBuilder.Entity<TblProduct>(entity =>
         {
             entity.HasKey(e => e.ProductId).HasName("PK__Products__B40CC6CD07625542");
@@ -274,6 +297,60 @@ public partial class AppDbContext : DbContext
                 .HasConstraintName("FK_ProductVariants_Sizes");
         });
 
+        modelBuilder.Entity<TblRevokedToken>(entity =>
+        {
+            entity.HasKey(e => e.RevokedTokenId).HasName("PK_RevokedTokens");
+
+            entity.ToTable("tblRevokedToken");
+
+            entity.HasIndex(e => e.ExpiresAt, "IX_RevokedTokens_ExpiresAt");
+
+            entity.HasIndex(e => e.Jti, "UQ_RevokedTokens_Jti").IsUnique();
+
+            entity.Property(e => e.Jti).HasMaxLength(100);
+            entity.Property(e => e.RevokedAt).HasDefaultValueSql("(getutcdate())");
+
+            entity.HasOne(d => d.User).WithMany(p => p.TblRevokedTokens)
+                .HasForeignKey(d => d.UserId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_RevokedTokens_Users");
+        });
+
+        modelBuilder.Entity<TblRole>(entity =>
+        {
+            entity.HasKey(e => e.RoleId).HasName("PK_Roles");
+
+            entity.ToTable("tblRole");
+
+            entity.HasIndex(e => e.RoleName, "UQ_Roles_RoleName").IsUnique();
+
+            entity.Property(e => e.CreatedAt).HasDefaultValueSql("(getutcdate())");
+            entity.Property(e => e.Description).HasMaxLength(255);
+            entity.Property(e => e.IsActive).HasDefaultValue(true);
+            entity.Property(e => e.RoleName).HasMaxLength(50);
+        });
+
+        modelBuilder.Entity<TblRolePermission>(entity =>
+        {
+            entity.HasKey(e => e.RolePermissionId).HasName("PK_RolePermissions");
+
+            entity.ToTable("tblRolePermission");
+
+            entity.HasIndex(e => new { e.RoleId, e.PermissionId }, "UQ_RolePermissions_Role_Permission").IsUnique();
+
+            entity.Property(e => e.CreatedAt).HasDefaultValueSql("(getutcdate())");
+
+            entity.HasOne(d => d.Permission).WithMany(p => p.TblRolePermissions)
+                .HasForeignKey(d => d.PermissionId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_RolePermissions_Permissions");
+
+            entity.HasOne(d => d.Role).WithMany(p => p.TblRolePermissions)
+                .HasForeignKey(d => d.RoleId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_RolePermissions_Roles");
+        });
+
         modelBuilder.Entity<TblSize>(entity =>
         {
             entity.HasKey(e => e.SizeId).HasName("PK__Sizes__83BD097AE22DEF36");
@@ -302,18 +379,30 @@ public partial class AppDbContext : DbContext
                 .IsUnique()
                 .HasFilter("([IsDeleted]=(0))");
 
+            entity.HasIndex(e => e.Username, "UX_Users_Username_Active")
+                .IsUnique()
+                .HasFilter("([IsDeleted]=(0) AND [Username] IS NOT NULL)");
+
             entity.Property(e => e.CreatedAt).HasDefaultValueSql("(getdate())");
             entity.Property(e => e.Email).HasMaxLength(150);
             entity.Property(e => e.FullName).HasMaxLength(100);
+            entity.Property(e => e.IsActive).HasDefaultValue(true);
             entity.Property(e => e.PasswordHash).HasMaxLength(255);
             entity.Property(e => e.Phone).HasMaxLength(20);
             entity.Property(e => e.Role)
-                .HasMaxLength(20)
+                .HasMaxLength(50)
                 .HasDefaultValue("Customer");
+            entity.Property(e => e.Username).HasMaxLength(50);
 
             entity.HasOne(d => d.DeletedByNavigation).WithMany(p => p.InverseDeletedByNavigation)
                 .HasForeignKey(d => d.DeletedBy)
                 .HasConstraintName("FK_Users_DeletedBy");
+
+            entity.HasOne(d => d.RoleNavigation).WithMany(p => p.TblUsers)
+                .HasPrincipalKey(p => p.RoleName)
+                .HasForeignKey(d => d.Role)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_Users_Roles");
         });
 
         modelBuilder.Entity<TblUserAddress>(entity =>
@@ -344,8 +433,8 @@ public partial class AppDbContext : DbContext
                 .HasForeignKey(d => d.DeletedBy)
                 .HasConstraintName("FK_UserAddresses_DeletedBy");
 
-            entity.HasOne(d => d.User).WithMany(p => p.TblUserAddresses)
-                .HasForeignKey(d => d.UserId)
+            entity.HasOne(d => d.User).WithOne(p => p.TblUserAddressUser)
+                .HasForeignKey<TblUserAddress>(d => d.UserId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_UserAddresses_Users");
         });
@@ -355,6 +444,3 @@ public partial class AppDbContext : DbContext
 
     partial void OnModelCreatingPartial(ModelBuilder modelBuilder);
 }
-
-
-
