@@ -1,0 +1,56 @@
+@namespace T_Shirt_Shop_Shared.Components.Shared
+@using T_Shirt_Shop_Shared.Notifications
+@implements IDisposable
+@inject UiNotificationService NotificationService
+
+@if (NotificationService.Items.Count > 0)
+{
+    <div class="everyday-toast-container" aria-live="polite" aria-atomic="true">
+        @foreach (var item in NotificationService.Items)
+        {
+            <div class="everyday-toast @GetToastCssClass(item.Type)" role="status" @key="item.Id">
+                <div class="everyday-toast-indicator"></div>
+                <div class="everyday-toast-body">
+                    <div class="d-flex justify-content-between align-items-start gap-2">
+                        <strong class="everyday-toast-title">@item.Title</strong>
+                        <button type="button"
+                                class="everyday-toast-close"
+                                aria-label="Close notification"
+                                @onclick="() => NotificationService.Dismiss(item.Id)">
+                            &times;
+                        </button>
+                    </div>
+                    <div class="everyday-toast-message">@item.Message</div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    protected override void OnInitialized()
+    {
+        NotificationService.OnChange += HandleNotificationsChanged;
+    }
+
+    private void HandleNotificationsChanged()
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private static string GetToastCssClass(UiNotificationType type)
+    {
+        return type switch
+        {
+            UiNotificationType.Success => "everyday-toast-success",
+            UiNotificationType.Warning => "everyday-toast-warning",
+            UiNotificationType.Error => "everyday-toast-error",
+            _ => "everyday-toast-info"
+        };
+    }
+
+    public void Dispose()
+    {
+        NotificationService.OnChange -= HandleNotificationsChanged;
+    }
+}

@@ -1,0 +1,110 @@
+@namespace T_Shirt_Shop_Shared.Components.Shared
+
+<div class="everyday-pagination-bar">
+    <div class="everyday-pagination-summary">
+        @if (TotalCount <= 0)
+        {
+            <span>Showing 0 items</span>
+        }
+        else
+        {
+            <span>
+                Showing <strong>@StartItem</strong>–<strong>@EndItem</strong> of <strong>@TotalCount</strong>
+            </span>
+        }
+    </div>
+
+    <div class="everyday-pagination-controls">
+        <div class="d-flex align-items-center gap-2">
+            <label class="everyday-pagination-label mb-0" for="@_selectId">Rows:</label>
+            <select id="@_selectId"
+                    class="form-select form-select-sm everyday-input everyday-pagesize-select"
+                    value="@NormalizedPageSize"
+                    disabled="@IsDisabled"
+                    @onchange="HandlePageSizeChangedAsync">
+                @foreach (var size in DevCode.PageSizeOptions)
+                {
+                    <option value="@size">@size / page</option>
+                }
+            </select>
+        </div>
+
+        <div class="btn-group btn-group-sm" role="group" aria-label="Pagination navigation">
+            <button type="button"
+                    class="btn everyday-btn-outline"
+                    disabled="@(IsDisabled || !CurrentPage.HasPreviousPage())"
+                    @onclick="() => SelectPageAsync(CurrentPage - 1)">
+                Previous
+            </button>
+
+            @foreach (var pageNumber in VisiblePages)
+            {
+                <button type="button"
+                        class="btn @(pageNumber == CurrentPage ? "btn-primary" : "everyday-btn-outline")"
+                        disabled="@IsDisabled"
+                        @onclick="() => SelectPageAsync(pageNumber)">
+                    @pageNumber
+                </button>
+            }
+
+            <button type="button"
+                    class="btn everyday-btn-outline"
+                    disabled="@(IsDisabled || !CurrentPage.HasNextPage(TotalCount, NormalizedPageSize))"
+                    @onclick="() => SelectPageAsync(CurrentPage + 1)">
+                Next
+            </button>
+        </div>
+    </div>
+</div>
+
+@code {
+    private readonly string _selectId = $"pageSize_{Guid.NewGuid():N}";
+
+    [Parameter]
+    public int PageNo { get; set; } = DevCode.DefaultPageNo;
+
+    [Parameter]
+    public int PageSize { get; set; } = DevCode.DefaultPageSize;
+
+    [Parameter]
+    public int TotalCount { get; set; }
+
+    [Parameter]
+    public bool IsDisabled { get; set; }
+
+    [Parameter]
+    public EventCallback<int> OnPageChanged { get; set; }
+
+    [Parameter]
+    public EventCallback<int> OnPageSizeChanged { get; set; }
+
+    private int NormalizedPageSize => PageSize.NormalizePageSize();
+
+    private int CurrentPage => PageNo.ClampPageNo(TotalCount, NormalizedPageSize);
+
+    private int StartItem => CurrentPage.GetStartItemNumber(NormalizedPageSize, TotalCount);
+
+    private int EndItem => CurrentPage.GetEndItemNumber(NormalizedPageSize, TotalCount);
+
+    private IReadOnlyList<int> VisiblePages => CurrentPage.GetVisiblePageNumbers(TotalCount, NormalizedPageSize);
+
+    private async Task SelectPageAsync(int targetPage)
+    {
+        var clamped = targetPage.ClampPageNo(TotalCount, NormalizedPageSize);
+        if (clamped != CurrentPage && OnPageChanged.HasDelegate)
+        {
+            await OnPageChanged.InvokeAsync(clamped);
+        }
+    }
+
+    private async Task HandlePageSizeChangedAsync(ChangeEventArgs args)
+    {
+        if (int.TryParse(args.Value?.ToString(), out var selectedSize)
+            && selectedSize.IsValidPageSize()
+            && selectedSize != NormalizedPageSize
+            && OnPageSizeChanged.HasDelegate)
+        {
+            await OnPageSizeChanged.InvokeAsync(selectedSize);
+        }
+    }
+}

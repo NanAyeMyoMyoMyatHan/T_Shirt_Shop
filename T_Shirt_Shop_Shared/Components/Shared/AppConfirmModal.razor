@@ -1,0 +1,71 @@
+@namespace T_Shirt_Shop_Shared.Components.Shared
+
+<AppModal IsOpen="IsOpen"
+          Title="@Title"
+          Subtitle="@Subtitle"
+          Size="AppModalSize.Small"
+          IsBusy="IsBusy"
+          OnClose="OnCancel">
+    <ChildContent>
+        <p class="mb-0">@Message</p>
+    </ChildContent>
+    <FooterContent>
+        <button type="button"
+                class="btn everyday-btn-outline"
+                disabled="@IsBusy"
+                @onclick="HandleCancelAsync">
+            @CancelText
+        </button>
+        <button type="button"
+                class="btn @(IsDanger ? "btn-danger" : "everyday-btn-accent")"
+                disabled="@IsBusy"
+                @onclick="HandleConfirmAsync">
+            @(IsBusy ? BusyText : ConfirmText)
+        </button>
+    </FooterContent>
+</AppModal>
+
+@code {
+    [Parameter]
+    public bool IsOpen { get; set; }
+
+    [Parameter]
+    public string Title { get; set; } = "Confirm Action";
+
+    [Parameter]
+    public string? Subtitle { get; set; }
+
+    [Parameter]
+    public string Message { get; set; } = string.Empty;
+
+    [Parameter]
+    public string ConfirmText { get; set; } = "Confirm";
+
+    [Parameter]
+    public string BusyText { get; set; } = "Processing...";
+
+    [Parameter]
+    public string CancelText { get; set; } = "Cancel";
+
+    [Parameter]
+    public bool IsDanger { get; set; }
+
+    [Parameter]
+    public bool IsBusy { get; set; }
+
+    [Parameter]
+    public EventCallback OnConfirm { get; set; }
+
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+
+    private Task HandleConfirmAsync()
+    {
+        return OnConfirm.HasDelegate ? OnConfirm.InvokeAsync() : Task.CompletedTask;
+    }
+
+    private Task HandleCancelAsync()
+    {
+        return OnCancel.HasDelegate ? OnCancel.InvokeAsync() : Task.CompletedTask;
+    }
+}

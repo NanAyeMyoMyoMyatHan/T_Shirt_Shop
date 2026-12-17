@@ -1,0 +1,95 @@
+@namespace T_Shirt_Shop_Shared.Components.Shared
+
+@if (IsOpen)
+{
+    <div class="everyday-modal-backdrop" @onclick="HandleBackdropClickAsync">
+        <div class="everyday-modal-dialog @GetSizeClass()"
+             role="dialog"
+             aria-modal="true"
+             aria-labelledby="appModalTitle"
+             @onclick:stopPropagation="true">
+            <div class="everyday-modal-header">
+                <div>
+                    <h2 id="appModalTitle" class="h5 fw-semibold mb-0">@Title</h2>
+                    @if (!string.IsNullOrWhiteSpace(Subtitle))
+                    {
+                        <p class="text-muted small mb-0 mt-1">@Subtitle</p>
+                    }
+                </div>
+                <button type="button"
+                        class="everyday-modal-close"
+                        aria-label="Close modal"
+                        disabled="@IsBusy"
+                        @onclick="CloseAsync">
+                    &times;
+                </button>
+            </div>
+
+            <div class="everyday-modal-body">
+                @ChildContent
+            </div>
+
+            @if (FooterContent is not null)
+            {
+                <div class="everyday-modal-footer">
+                    @FooterContent
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public bool IsOpen { get; set; }
+
+    [Parameter]
+    public string Title { get; set; } = string.Empty;
+
+    [Parameter]
+    public string? Subtitle { get; set; }
+
+    [Parameter]
+    public AppModalSize Size { get; set; } = AppModalSize.Medium;
+
+    [Parameter]
+    public bool IsBusy { get; set; }
+
+    [Parameter]
+    public bool CloseOnBackdropClick { get; set; } = true;
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    [Parameter]
+    public RenderFragment? FooterContent { get; set; }
+
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    private async Task HandleBackdropClickAsync()
+    {
+        if (CloseOnBackdropClick && !IsBusy)
+        {
+            await CloseAsync();
+        }
+    }
+
+    private async Task CloseAsync()
+    {
+        if (!IsBusy && OnClose.HasDelegate)
+        {
+            await OnClose.InvokeAsync();
+        }
+    }
+
+    private string GetSizeClass()
+    {
+        return Size switch
+        {
+            AppModalSize.Small => "everyday-modal-sm",
+            AppModalSize.Large => "everyday-modal-lg",
+            _ => "everyday-modal-md"
+        };
+    }
+}
