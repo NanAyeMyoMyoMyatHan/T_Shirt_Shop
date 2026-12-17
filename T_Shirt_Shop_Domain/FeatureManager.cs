@@ -42,5 +42,7 @@ public static class FeatureManager
         builder.Services.AddScoped<InventoryValidationPolicy>();
 
         builder.Services.AddScoped<IOrderStockService, OrderStockService>();
+        builder.Services.AddScoped<IOrderService, OrderService>();
+        builder.Services.AddScoped<OrderValidationPolicy>();
     }
 }

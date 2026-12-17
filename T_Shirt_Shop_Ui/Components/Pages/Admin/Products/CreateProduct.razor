@@ -166,24 +166,24 @@
                     <h2 class="h5 fw-semibold mb-3">Section C &amp; D — Colors &amp; Sizes</h2>
 
                     <div class="mb-4">
-                        <ColorSelector @bind-Colors="_colors"
-                                       @bind-SelectedColorIds="_selectedColorIds"
+                        <ColorSelector Colors="_colors"
+                                       ColorsChanged="c => _colors = c"
+                                       SelectedColorIds="_selectedColorIds"
+                                       SelectedColorIdsChanged="HandleSelectedColorsChanged"
                                        AllowCreate="true"
                                        IsDisabled="_isSaving" />
                     </div>
 
-                    <div class="mb-4">
-                        <SizeSelector @bind-Sizes="_sizes"
-                                      @bind-SelectedSizeIds="_selectedSizeIds"
+                    <div>
+                        <SizeSelector Sizes="_sizes"
+                                      SizesChanged="s => _sizes = s"
+                                      SelectedSizeIds="_selectedSizeIds"
+                                      SelectedSizeIdsChanged="HandleSelectedSizesChanged"
+                                      ShowQuantityPerSize="true"
+                                      SizeQuantities="_sizeQuantities"
+                                      SizeQuantitiesChanged="HandleSizeQuantitiesChanged"
                                       IsDisabled="_isSaving" />
                     </div>
-
-                    <button type="button"
-                            class="btn everyday-btn-accent w-100"
-                            disabled="@(_isSaving || _selectedColorIds.Count == 0 || _selectedSizeIds.Count == 0)"
-                            @onclick="GenerateVariants">
-                        Generate Variants (@(_selectedColorIds.Count * _selectedSizeIds.Count) combinations)
-                    </button>
                 </div>
 
                 <div class="everyday-card p-4">
@@ -192,7 +192,7 @@
                         <span class="badge everyday-role-badge">@_variants.Count variants</span>
                     </div>
                     <p class="small text-muted mb-3">
-                        Review generated SKUs, prices, and initial stock below before saving.
+                        Select colors and sizes above — variants update automatically below. Review and save when ready.
                     </p>
                     <div class="d-flex gap-2">
                         <button type="submit"
@@ -207,12 +207,12 @@
 
             <div class="col-12">
                 <div class="everyday-card p-4">
-                    <h2 class="h5 fw-semibold mb-3">Section E — Generated Variants (@_variants.Count)</h2>
+                    <h2 class="h5 fw-semibold mb-3">Section E — Variants (@_variants.Count)</h2>
 
                     @if (_variants.Count == 0)
                     {
                         <p class="text-muted mb-0">
-                            Select colors and sizes above, then click <strong>Generate Variants</strong> to review SKU, price, and initial stock.
+                            Select one or more colors and sizes above to create variants automatically.
                         </p>
                     }
                     else
@@ -291,6 +291,7 @@
     private IReadOnlyList<SizeResponseModel> _sizes = Array.Empty<SizeResponseModel>();
     private HashSet<int> _selectedColorIds = new();
     private HashSet<int> _selectedSizeIds = new();
+    private Dictionary<int, int> _sizeQuantities = new();
 
     private IReadOnlyList<SimilarProductMatchModel> _similarMatches = Array.Empty<SimilarProductMatchModel>();
     private int? _duplicateProductId;
@@ -315,32 +316,41 @@
     private async Task HandleImageUploadAsync(InputFileChangeEventArgs args)
     {
         _isUploadingImages = true;
-        foreach (var file in args.GetMultipleFiles(10))
+        try
         {
-            if (file.Size > MaxFileBytes)
+            foreach (var file in args.GetMultipleFiles(10))
             {
-                Notifications.ShowWarning($"'{file.Name}' exceeds 5 MB limit.");
-                continue;
-            }
-
-            await using var stream = file.OpenReadStream(MaxFileBytes);
-            var uploadResult = await ApiServices.UploadProductImageAsync(stream, file.Name, file.ContentType);
-            if (uploadResult.IsSuccess && uploadResult.Data is not null)
-            {
-                _images.Add(new CreateProductImageInputModel
+                if (file.Size > MaxFileBytes)
                 {
-                    ImageUrl = uploadResult.Data.ImageUrl,
-                    IsPrimary = _images.Count == 0,
-                    DisplayOrder = _images.Count + 1
-                });
-            }
-            else
-            {
-                Notifications.ShowError(uploadResult.Message);
+                    Notifications.ShowWarning($"'{file.Name}' exceeds 5 MB limit.");
+                    continue;
+                }
+
+                await using var stream = file.OpenReadStream(MaxFileBytes);
+                var uploadResult = await ApiServices.UploadProductImageAsync(stream, file.Name, file.ContentType);
+                if (uploadResult.IsSuccess && uploadResult.Data is not null)
+                {
+                    _images.Add(new CreateProductImageInputModel
+                    {
+                        ImageUrl = uploadResult.Data.ImageUrl,
+                        IsPrimary = _images.Count == 0,
+                        DisplayOrder = _images.Count + 1
+                    });
+                }
+                else
+                {
+                    Notifications.ShowError(uploadResult.Message);
+                }
             }
         }
-
-        _isUploadingImages = false;
+        catch (Exception)
+        {
+            Notifications.ShowError("Could not read one or more selected image files. Please try again.");
+        }
+        finally
+        {
+            _isUploadingImages = false;
+        }
     }
 
     private void SetPrimaryImage(int index)
@@ -376,21 +386,48 @@
         }
     }
 
-    private void GenerateVariants()
+    private void HandleSelectedColorsChanged(HashSet<int> selected)
+    {
+        _selectedColorIds = selected;
+        SyncVariants(applySizeQuantity: false);
+    }
+
+    private void HandleSelectedSizesChanged(HashSet<int> selected)
+    {
+        _selectedSizeIds = selected;
+        SyncVariants(applySizeQuantity: false);
+    }
+
+    private void HandleSizeQuantitiesChanged(Dictionary<int, int> quantities)
+    {
+        _sizeQuantities = quantities;
+        SyncVariants(applySizeQuantity: true);
+    }
+
+    private void SyncVariants(bool applySizeQuantity)
     {
         var baseCode = string.IsNullOrWhiteSpace(_form.ProductCode)
             ? "EVD"
             : _form.ProductCode.Trim().ToUpperInvariant();
 
-        var existingKeys = _variants.Select(v => (v.ColorId, v.SizeId)).ToHashSet();
-        var added = 0;
+        // Remove combinations that were deselected
+        _variants.RemoveAll(v => !_selectedColorIds.Contains(v.ColorId) || !_selectedSizeIds.Contains(v.SizeId));
+
+        var existingMap = _variants.ToDictionary(v => (v.ColorId, v.SizeId));
 
         foreach (var color in _colors.Where(c => _selectedColorIds.Contains(c.ColorId)))
         {
             foreach (var size in _sizes.Where(s => _selectedSizeIds.Contains(s.SizeId)))
             {
-                if (!existingKeys.Add((color.ColorId, size.SizeId)))
+                var sizeQty = _sizeQuantities.TryGetValue(size.SizeId, out var q) ? q : 0;
+
+                if (existingMap.TryGetValue((color.ColorId, size.SizeId), out var existingRow))
                 {
+                    if (applySizeQuantity)
+                    {
+                        existingRow.StockQuantity = sizeQty;
+                    }
+
                     continue;
                 }
 
@@ -409,15 +446,9 @@
                     SizeName = size.SizeName,
                     Sku = $"{baseCode}-{colorToken}-{size.SizeName.ToUpperInvariant()}",
                     Price = _form.BasePrice,
-                    StockQuantity = 0
+                    StockQuantity = sizeQty
                 });
-                added++;
             }
-        }
-
-        if (added > 0)
-        {
-            Notifications.ShowInfo($"Added {added} variant combination(s). Existing rows were preserved.");
         }
     }
 

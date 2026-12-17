@@ -127,8 +127,13 @@ public partial class AppDbContext : DbContext
 
             entity.HasIndex(e => e.OrderNumber, "UQ_Orders_OrderNumber").IsUnique();
 
+            entity.Property(e => e.CancelReason).HasMaxLength(500);
             entity.Property(e => e.CreatedAt).HasDefaultValueSql("(getdate())");
+            entity.Property(e => e.Notes).HasMaxLength(500);
             entity.Property(e => e.OrderNumber).HasMaxLength(50);
+            entity.Property(e => e.OrderSource)
+                .HasMaxLength(20)
+                .HasDefaultValue("Online");
             entity.Property(e => e.OrderStatus)
                 .HasMaxLength(30)
                 .HasDefaultValue("Pending");

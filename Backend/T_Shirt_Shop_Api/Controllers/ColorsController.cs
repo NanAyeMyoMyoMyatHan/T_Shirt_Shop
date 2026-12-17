@@ -37,4 +37,14 @@ public sealed class ColorsController : ControllerBase
         var result = await _colorService.CreateColorAsync(request, cancellationToken);
         return this.ToActionResult(result);
     }
+
+    [Permission("PRODUCT_CREATE", "PRODUCT_EDIT")]
+    [HttpPost("bulk")]
+    public async Task<IActionResult> BulkCreate(
+        [FromBody] BulkCreateColorsRequestModel request,
+        CancellationToken cancellationToken)
+    {
+        var result = await _colorService.BulkCreateColorsAsync(request, cancellationToken);
+        return this.ToActionResult(result);
+    }
 }

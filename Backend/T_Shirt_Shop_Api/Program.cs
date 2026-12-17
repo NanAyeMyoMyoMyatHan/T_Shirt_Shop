@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.OpenApi.Models;
 using Serilog;
 using T_Shirt_Shop_Api.Authentication;
@@ -27,6 +28,15 @@ Log.Logger = new LoggerConfiguration()
 try
 {
     var builder = WebApplication.CreateBuilder(args);
+    var uploadRootPath = builder.Configuration["FileStorage:RootPath"];
+    if (string.IsNullOrWhiteSpace(uploadRootPath))
+    {
+        uploadRootPath = @"D:\T_Shirt_Shop_Uploads";
+    }
+
+    Directory.CreateDirectory(uploadRootPath);
+    Directory.CreateDirectory(Path.Combine(uploadRootPath, "products"));
+
     builder.Services.AddSerilog();
 
     var connectionString = builder.Configuration.GetConnectionString("TShirtShopDB");
@@ -132,6 +142,11 @@ try
     }
 
     app.UseStaticFiles();
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        FileProvider = new PhysicalFileProvider(uploadRootPath),
+        RequestPath = "/uploads"
+    });
     app.UseRateLimiter();
     app.UseAuthentication();
     app.UseAuthorization();

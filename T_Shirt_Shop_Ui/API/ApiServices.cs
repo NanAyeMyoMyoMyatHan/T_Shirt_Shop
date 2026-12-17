@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using T_Shirt_Shop_Model.Features.Auth;
 using T_Shirt_Shop_Model.Features.Colors;
 using T_Shirt_Shop_Model.Features.Inventory;
+using T_Shirt_Shop_Model.Features.Orders;
 using T_Shirt_Shop_Model.Features.Permissions;
 using T_Shirt_Shop_Model.Features.ProductImages;
 using T_Shirt_Shop_Model.Features.Products;
@@ -420,6 +421,19 @@ public sealed class ApiServices
             cancellationToken);
     }
 
+    public Task<Result<BulkCreateColorsResponseModel>> BulkCreateColorsAsync(
+        BulkCreateColorsRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        return SendAsync<BulkCreateColorsRequestModel, BulkCreateColorsResponseModel>(
+            HttpMethod.Post,
+            "api/admin/colors/bulk",
+            request,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
     public Task<Result<GetSizesResponseModel>> GetSizesAsync(CancellationToken cancellationToken = default)
     {
         return SendAsync<object, GetSizesResponseModel>(
@@ -532,6 +546,124 @@ public sealed class ApiServices
             HttpMethod.Get,
             $"api/admin/inventory/movements{query}",
             body: null,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    // Orders
+    public Task<Result<GetOrderSummaryResponseModel>> GetOrderSummaryAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return SendAsync<object, GetOrderSummaryResponseModel>(
+            HttpMethod.Get,
+            "api/admin/orders/summary",
+            body: null,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    public Task<Result<GetOrdersPagedListResponseModel>> GetOrdersPagedListAsync(
+        GetOrdersPagedListRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        var query = $"?pageNo={request.PageNo}&pageSize={request.PageSize}"
+                    + $"&statusFilter={Uri.EscapeDataString(request.StatusFilter ?? OrderStatusFilters.All)}"
+                    + (string.IsNullOrWhiteSpace(request.SearchTerm)
+                        ? string.Empty
+                        : $"&searchTerm={Uri.EscapeDataString(request.SearchTerm.Trim())}");
+
+        return SendAsync<object, GetOrdersPagedListResponseModel>(
+            HttpMethod.Get,
+            $"api/admin/orders{query}",
+            body: null,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    public Task<Result<GetOrderDetailResponseModel>> GetOrderDetailAsync(
+        int orderId,
+        CancellationToken cancellationToken = default)
+    {
+        return SendAsync<object, GetOrderDetailResponseModel>(
+            HttpMethod.Get,
+            $"api/admin/orders/detail?orderId={orderId}",
+            body: null,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    public Task<Result<GetOrderCustomersResponseModel>> GetOrderCustomersAsync(
+        string? searchTerm = null,
+        CancellationToken cancellationToken = default)
+    {
+        var query = string.IsNullOrWhiteSpace(searchTerm)
+            ? string.Empty
+            : $"?searchTerm={Uri.EscapeDataString(searchTerm.Trim())}";
+
+        return SendAsync<object, GetOrderCustomersResponseModel>(
+            HttpMethod.Get,
+            $"api/admin/orders/customers{query}",
+            body: null,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    public Task<Result<GetOrderableVariantsResponseModel>> GetOrderableVariantsAsync(
+        string? searchTerm = null,
+        CancellationToken cancellationToken = default)
+    {
+        var query = string.IsNullOrWhiteSpace(searchTerm)
+            ? string.Empty
+            : $"?searchTerm={Uri.EscapeDataString(searchTerm.Trim())}";
+
+        return SendAsync<object, GetOrderableVariantsResponseModel>(
+            HttpMethod.Get,
+            $"api/admin/orders/orderable-variants{query}",
+            body: null,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    public Task<Result<CreateOrderResponseModel>> CreatePhoneOrderAsync(
+        AdminCreatePhoneOrderRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        return SendAsync<AdminCreatePhoneOrderRequestModel, CreateOrderResponseModel>(
+            HttpMethod.Post,
+            "api/admin/orders",
+            request,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    public Task<Result<UpdateOrderStatusResponseModel>> UpdateOrderStatusAsync(
+        UpdateOrderStatusRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        return SendAsync<UpdateOrderStatusRequestModel, UpdateOrderStatusResponseModel>(
+            HttpMethod.Put,
+            "api/admin/orders/status",
+            request,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    public Task<Result<CancelOrderResponseModel>> CancelOrderAsync(
+        CancelOrderRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        return SendAsync<CancelOrderRequestModel, CancelOrderResponseModel>(
+            HttpMethod.Post,
+            "api/admin/orders/cancel",
+            request,
             requiresAuth: true,
             explicitSessionId: null,
             cancellationToken);

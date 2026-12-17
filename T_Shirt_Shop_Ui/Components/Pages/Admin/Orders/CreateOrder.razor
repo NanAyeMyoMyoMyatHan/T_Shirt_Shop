@@ -1,0 +1,406 @@
+@page "/admin/orders/create"
+@attribute [Authorize]
+@using System.ComponentModel.DataAnnotations
+@inject ApiServices ApiServices
+@inject NavigationManager Navigation
+@inject UiNotificationService Notifications
+
+<PageTitle>Create Order (Phone Call) - EVERYDAY</PageTitle>
+
+<PermissionGate PermissionCode="ORDER_UPDATE">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+        <div>
+            <h1 class="h3 fw-semibold mb-1">Create Order (Phone Call)</h1>
+            <p class="text-muted mb-0">Record a customer order placed via phone call and reserve inventory.</p>
+        </div>
+        <a class="btn everyday-btn-outline" href="/admin/orders">Back to Orders</a>
+    </div>
+
+    <EditForm Model="_form" OnValidSubmit="HandleCreateOrderAsync">
+        <DataAnnotationsValidator />
+
+        <div class="row g-4">
+            <div class="col-12 col-lg-5">
+                <div class="everyday-card p-4 mb-4">
+                    <h2 class="h5 fw-semibold mb-3">Customer &amp; Shipping Details</h2>
+
+                    <div class="mb-3">
+                        <label class="form-label everyday-label" for="existingCustSelect">Existing Customer (Optional)</label>
+                        <select id="existingCustSelect"
+                                class="form-select everyday-input"
+                                value="@(_form.ExistingUserId?.ToString() ?? string.Empty)"
+                                disabled="@_isSaving"
+                                @onchange="HandleCustomerSelected">
+                            <option value="">— New / Walk-in Phone Customer —</option>
+                            @foreach (var customer in _customers)
+                            {
+                                <option value="@customer.UserId">@customer.FullName (@(customer.Phone ?? customer.Email))</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label everyday-label" for="recipNameInput">Recipient Name</label>
+                        <InputText id="recipNameInput"
+                                   class="form-control everyday-input"
+                                   @bind-Value="_form.ShippingRecipientName"
+                                   placeholder="English letters only"
+                                   disabled="@_isSaving" />
+                        <ValidationMessage For="() => _form.ShippingRecipientName" class="everyday-validation" />
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label everyday-label" for="recipPhoneInput">Phone Number (Digits only)</label>
+                        <InputText id="recipPhoneInput"
+                                   class="form-control everyday-input"
+                                   @bind-Value="_form.ShippingPhoneNumber"
+                                   placeholder="09xxxxxxxxx"
+                                   disabled="@_isSaving" />
+                        <ValidationMessage For="() => _form.ShippingPhoneNumber" class="everyday-validation" />
+                    </div>
+
+                    @if (!_form.ExistingUserId.HasValue)
+                    {
+                        <div class="mb-3">
+                            <label class="form-label everyday-label" for="custEmailInput">Customer Email (Optional)</label>
+                            <InputText id="custEmailInput"
+                                       class="form-control everyday-input"
+                                       @bind-Value="_form.CustomerEmail"
+                                       placeholder="customer@email.com"
+                                       disabled="@_isSaving" />
+                            <ValidationMessage For="() => _form.CustomerEmail" class="everyday-validation" />
+                        </div>
+                    }
+
+                    <div class="mb-3">
+                        <label class="form-label everyday-label" for="shipAddrInput">Shipping Address</label>
+                        <InputTextArea id="shipAddrInput"
+                                       class="form-control everyday-input"
+                                       rows="2"
+                                       @bind-Value="_form.ShippingAddress"
+                                       placeholder="Full delivery address..."
+                                       disabled="@_isSaving" />
+                        <ValidationMessage For="() => _form.ShippingAddress" class="everyday-validation" />
+                    </div>
+
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label everyday-label" for="payMethodInput">Payment Method</label>
+                            <input id="payMethodInput"
+                                   class="form-control everyday-input"
+                                   value="COD (Cash on Delivery)"
+                                   readonly />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label everyday-label" for="orderNotesInput">Phone Call Notes</label>
+                            <InputText id="orderNotesInput"
+                                       class="form-control everyday-input"
+                                       @bind-Value="_form.Notes"
+                                       placeholder="Optional note"
+                                       disabled="@_isSaving" />
+                        </div>
+                    </div>
+
+                    <div class="p-3 rounded border mb-3" style="background-color: var(--color-main-background);">
+                        <div class="d-flex justify-content-between">
+                            <span>Selected Items</span>
+                            <strong>@_cartItems.Sum(i => i.Quantity)</strong>
+                        </div>
+                        <div class="d-flex justify-content-between mt-1">
+                            <span>Order Total</span>
+                            <strong class="h5 mb-0">@CartTotal.ToString("N0") MMK</strong>
+                        </div>
+                    </div>
+
+                    <button type="submit"
+                            class="btn everyday-btn-accent w-100"
+                            disabled="@(_isSaving || _cartItems.Count == 0)">
+                        @(_isSaving ? "Creating Order..." : "Create Phone Order")
+                    </button>
+                </div>
+            </div>
+
+            <div class="col-12 col-lg-7">
+                <div class="everyday-card p-4 mb-4">
+                    <h2 class="h5 fw-semibold mb-3">Order Items (@_cartItems.Count)</h2>
+                    @if (_cartItems.Count == 0)
+                    {
+                        <p class="text-muted mb-0">Select in-stock variants from the catalog below to add to this order.</p>
+                    }
+                    else
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-sm align-middle mb-0">
+                                <thead>
+                                    <tr>
+                                        <th>Product / SKU</th>
+                                        <th>Price</th>
+                                        <th style="width: 110px;">Qty</th>
+                                        <th>Subtotal</th>
+                                        <th></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @for (var i = 0; i < _cartItems.Count; i++)
+                                    {
+                                        var idx = i;
+                                        var item = _cartItems[idx];
+                                        <tr @key="item.Variant.VariantId">
+                                            <td>
+                                                <div class="fw-medium">@item.Variant.ProductName</div>
+                                                <div class="small text-muted">
+                                                    <code>@item.Variant.Sku</code> &middot; @item.Variant.ColorName / @item.Variant.SizeName
+                                                </div>
+                                            </td>
+                                            <td>@item.Variant.Price.ToString("N0")</td>
+                                            <td>
+                                                <input type="number"
+                                                       min="1"
+                                                       max="@item.Variant.AvailableQuantity"
+                                                       class="form-control form-control-sm everyday-input"
+                                                       value="@item.Quantity"
+                                                       disabled="@_isSaving"
+                                                       @onchange="args => UpdateItemQty(item, args)" />
+                                            </td>
+                                            <td><strong>@((item.Variant.Price * item.Quantity).ToString("N0"))</strong></td>
+                                            <td class="text-end">
+                                                <button type="button"
+                                                        class="btn btn-sm btn-outline-danger"
+                                                        disabled="@_isSaving"
+                                                        @onclick="() => _cartItems.RemoveAt(idx)">
+                                                    &times;
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
+
+                <div class="everyday-card p-4">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                        <h2 class="h5 fw-semibold mb-0">Available In-Stock Variants</h2>
+                        <div class="d-flex gap-2">
+                            <input class="form-control form-control-sm everyday-input"
+                                   placeholder="Search product or SKU..."
+                                   @bind="_variantSearch"
+                                   @bind:event="oninput" />
+                            <button type="button" class="btn btn-sm btn-primary" @onclick="LoadVariantsAsync">Search</button>
+                        </div>
+                    </div>
+
+                    @if (_isLoadingVariants)
+                    {
+                        <p class="text-muted mb-0">Loading available variants...</p>
+                    }
+                    else if (_availableVariants.Count == 0)
+                    {
+                        <p class="text-muted mb-0">No in-stock active variants available.</p>
+                    }
+                    else
+                    {
+                        <div class="table-responsive" style="max-height: 380px; overflow-y: auto;">
+                            <table class="table table-sm align-middle mb-0">
+                                <thead>
+                                    <tr>
+                                        <th>Product</th>
+                                        <th>SKU</th>
+                                        <th>Color / Size</th>
+                                        <th>Price</th>
+                                        <th>Available</th>
+                                        <th></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var variant in _availableVariants)
+                                    {
+                                        <tr @key="variant.VariantId">
+                                            <td>@variant.ProductName</td>
+                                            <td><code>@variant.Sku</code></td>
+                                            <td>
+                                                <span class="everyday-color-swatch me-1" style="background-color: @(variant.ColorCode ?? "#292A26");"></span>
+                                                @variant.ColorName / @variant.SizeName
+                                            </td>
+                                            <td>@variant.Price.ToString("N0")</td>
+                                            <td>@variant.AvailableQuantity</td>
+                                            <td class="text-end">
+                                                <button type="button"
+                                                        class="btn btn-sm everyday-btn-outline"
+                                                        disabled="@_isSaving"
+                                                        @onclick="() => AddVariantToOrder(variant)">
+                                                    + Add
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </EditForm>
+</PermissionGate>
+
+@code {
+    private readonly CreatePhoneOrderForm _form = new();
+    private readonly List<OrderDraftItem> _cartItems = new();
+
+    private IReadOnlyList<OrderCustomerOptionModel> _customers = Array.Empty<OrderCustomerOptionModel>();
+    private IReadOnlyList<OrderableVariantModel> _availableVariants = Array.Empty<OrderableVariantModel>();
+    private string _variantSearch = string.Empty;
+    private bool _isLoadingVariants = true;
+    private bool _isSaving;
+
+    private decimal CartTotal => _cartItems.Sum(i => i.Variant.Price * i.Quantity);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Task.WhenAll(LoadCustomersAsync(), LoadVariantsAsync());
+    }
+
+    private async Task LoadCustomersAsync()
+    {
+        var result = await ApiServices.GetOrderCustomersAsync();
+        if (result.IsSuccess && result.Data is not null)
+        {
+            _customers = result.Data.Customers;
+        }
+    }
+
+    private async Task LoadVariantsAsync()
+    {
+        _isLoadingVariants = true;
+        var result = await ApiServices.GetOrderableVariantsAsync(_variantSearch);
+        if (result.IsSuccess && result.Data is not null)
+        {
+            _availableVariants = result.Data.Variants;
+        }
+        else
+        {
+            Notifications.ShowError(result.Message);
+        }
+
+        _isLoadingVariants = false;
+    }
+
+    private void HandleCustomerSelected(ChangeEventArgs args)
+    {
+        if (int.TryParse(args.Value?.ToString(), out var userId) && userId > 0)
+        {
+            _form.ExistingUserId = userId;
+            var customer = _customers.FirstOrDefault(c => c.UserId == userId);
+            if (customer is not null)
+            {
+                _form.ShippingRecipientName = customer.FullName;
+                if (!string.IsNullOrWhiteSpace(customer.Phone))
+                {
+                    _form.ShippingPhoneNumber = customer.Phone;
+                }
+            }
+        }
+        else
+        {
+            _form.ExistingUserId = null;
+        }
+    }
+
+    private void AddVariantToOrder(OrderableVariantModel variant)
+    {
+        var existing = _cartItems.FirstOrDefault(i => i.Variant.VariantId == variant.VariantId);
+        if (existing is not null)
+        {
+            if (existing.Quantity < variant.AvailableQuantity)
+            {
+                existing.Quantity++;
+            }
+            else
+            {
+                Notifications.ShowWarning($"Maximum available stock ({variant.AvailableQuantity}) reached for {variant.Sku}.");
+            }
+
+            return;
+        }
+
+        _cartItems.Add(new OrderDraftItem
+        {
+            Variant = variant,
+            Quantity = 1
+        });
+    }
+
+    private void UpdateItemQty(OrderDraftItem item, ChangeEventArgs args)
+    {
+        var parsed = int.TryParse(args.Value?.ToString(), out var qty) ? qty : 1;
+        item.Quantity = Math.Clamp(parsed, 1, Math.Max(1, item.Variant.AvailableQuantity));
+    }
+
+    private async Task HandleCreateOrderAsync()
+    {
+        if (_cartItems.Count == 0)
+        {
+            Notifications.ShowWarning("Add at least one item to create the order.");
+            return;
+        }
+
+        _isSaving = true;
+        var result = await ApiServices.CreatePhoneOrderAsync(new AdminCreatePhoneOrderRequestModel
+        {
+            ExistingUserId = _form.ExistingUserId,
+            CustomerEmail = string.IsNullOrWhiteSpace(_form.CustomerEmail) ? null : _form.CustomerEmail.Trim(),
+            ShippingRecipientName = _form.ShippingRecipientName.Trim(),
+            ShippingPhoneNumber = _form.ShippingPhoneNumber.Trim(),
+            ShippingAddress = _form.ShippingAddress.Trim(),
+            PaymentMethod = _form.PaymentMethod,
+            Notes = string.IsNullOrWhiteSpace(_form.Notes) ? null : _form.Notes.Trim(),
+            Items = _cartItems.Select(i => new CreateOrderItemRequestModel
+            {
+                VariantId = i.Variant.VariantId,
+                Quantity = i.Quantity
+            }).ToList()
+        });
+        _isSaving = false;
+
+        if (result.IsSuccess && result.Data is not null)
+        {
+            Notifications.ShowSuccess(result.Message);
+            Navigation.NavigateTo($"/admin/orders/{result.Data.OrderId}");
+        }
+        else
+        {
+            Notifications.ShowError(result.Message);
+        }
+    }
+
+    private sealed class OrderDraftItem
+    {
+        public OrderableVariantModel Variant { get; set; } = new();
+        public int Quantity { get; set; } = 1;
+    }
+
+    private sealed class CreatePhoneOrderForm
+    {
+        public int? ExistingUserId { get; set; }
+
+        [Required(ErrorMessage = "Recipient name is required.")]
+        [RegularExpression(@"^[A-Za-z\s.'-]+$", ErrorMessage = "Recipient name must contain English letters only.")]
+        public string ShippingRecipientName { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Phone number is required.")]
+        [RegularExpression(@"^\d+$", ErrorMessage = "Phone number must contain digits only.")]
+        public string ShippingPhoneNumber { get; set; } = string.Empty;
+
+        [EmailAddress(ErrorMessage = "Enter a valid email address.")]
+        public string? CustomerEmail { get; set; }
+
+        [Required(ErrorMessage = "Shipping address is required.")]
+        public string ShippingAddress { get; set; } = string.Empty;
+
+        public string PaymentMethod { get; set; } = "COD";
+
+        public string? Notes { get; set; }
+    }
+}

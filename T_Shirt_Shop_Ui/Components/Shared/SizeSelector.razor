@@ -3,7 +3,9 @@
 @inject UiNotificationService Notifications
 
 <div>
-    <label class="form-label everyday-label">Sizes</label>
+    <label class="form-label everyday-label">
+        Sizes @(ShowQuantityPerSize ? "& Variant Stock Qty" : string.Empty)
+    </label>
 
     @if (_isLoading)
     {
@@ -19,12 +21,27 @@
             @foreach (var size in Sizes)
             {
                 var isSelected = SelectedSizeIds.Contains(size.SizeId);
-                <button type="button"
-                        class="everyday-chip-btn @(isSelected ? "selected" : string.Empty)"
-                        disabled="@IsDisabled"
-                        @onclick="() => ToggleSizeAsync(size.SizeId)">
-                    <span>@size.SizeName</span>
-                </button>
+                <div class="d-inline-flex align-items-center gap-1" @key="size.SizeId">
+                    <button type="button"
+                            class="everyday-chip-btn @(isSelected ? "selected" : string.Empty)"
+                            disabled="@IsDisabled"
+                            @onclick="() => ToggleSizeAsync(size.SizeId)">
+                        <span>@size.SizeName</span>
+                    </button>
+
+                    @if (ShowQuantityPerSize && isSelected)
+                    {
+                        var qty = SizeQuantities.TryGetValue(size.SizeId, out var currentQty) ? currentQty : 0;
+                        <input type="number"
+                               min="0"
+                               class="form-control form-control-sm everyday-input"
+                               style="width: 72px;"
+                               title="@($"Stock quantity for size {size.SizeName}")"
+                               value="@qty"
+                               disabled="@IsDisabled"
+                               @onchange="args => HandleQuantityChangedAsync(size.SizeId, args)" />
+                    }
+                </div>
             }
         </div>
     }
@@ -42,6 +59,15 @@
 
     [Parameter]
     public EventCallback<HashSet<int>> SelectedSizeIdsChanged { get; set; }
+
+    [Parameter]
+    public bool ShowQuantityPerSize { get; set; }
+
+    [Parameter]
+    public Dictionary<int, int> SizeQuantities { get; set; } = new();
+
+    [Parameter]
+    public EventCallback<Dictionary<int, int>> SizeQuantitiesChanged { get; set; }
 
     [Parameter]
     public bool IsDisabled { get; set; }
@@ -84,15 +110,49 @@
         }
 
         var updated = new HashSet<int>(SelectedSizeIds);
+        var updatedQty = new Dictionary<int, int>(SizeQuantities);
+
         if (!updated.Add(sizeId))
         {
             updated.Remove(sizeId);
+            updatedQty.Remove(sizeId);
+        }
+        else if (!updatedQty.ContainsKey(sizeId))
+        {
+            updatedQty[sizeId] = 0;
         }
 
         SelectedSizeIds = updated;
+        SizeQuantities = updatedQty;
+
+        if (SizeQuantitiesChanged.HasDelegate)
+        {
+            await SizeQuantitiesChanged.InvokeAsync(updatedQty);
+        }
+
         if (SelectedSizeIdsChanged.HasDelegate)
         {
             await SelectedSizeIdsChanged.InvokeAsync(updated);
+        }
+    }
+
+    private async Task HandleQuantityChangedAsync(int sizeId, ChangeEventArgs args)
+    {
+        if (IsDisabled)
+        {
+            return;
+        }
+
+        var parsed = int.TryParse(args.Value?.ToString(), out var value) ? Math.Max(0, value) : 0;
+        var updatedQty = new Dictionary<int, int>(SizeQuantities)
+        {
+            [sizeId] = parsed
+        };
+
+        SizeQuantities = updatedQty;
+        if (SizeQuantitiesChanged.HasDelegate)
+        {
+            await SizeQuantitiesChanged.InvokeAsync(updatedQty);
         }
     }
 }

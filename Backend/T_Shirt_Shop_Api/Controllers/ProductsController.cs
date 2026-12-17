@@ -20,12 +20,12 @@ public sealed class ProductsController : ControllerBase
     };
 
     private readonly IProductService _productService;
-    private readonly IWebHostEnvironment _environment;
+    private readonly IConfiguration _configuration;
 
-    public ProductsController(IProductService productService, IWebHostEnvironment environment)
+    public ProductsController(IProductService productService, IConfiguration configuration)
     {
         _productService = productService;
-        _environment = environment;
+        _configuration = configuration;
     }
 
     [Permission("PRODUCT_VIEW")]
@@ -144,11 +144,13 @@ public sealed class ProductsController : ControllerBase
             return BadRequest(Result<UploadProductImageResponseModel>.ValidationError("Allowed image formats: JPG, JPEG, PNG, WEBP."));
         }
 
-        var webRoot = string.IsNullOrWhiteSpace(_environment.WebRootPath)
-            ? Path.Combine(_environment.ContentRootPath, "wwwroot")
-            : _environment.WebRootPath;
+        var uploadRootPath = _configuration["FileStorage:RootPath"];
+        if (string.IsNullOrWhiteSpace(uploadRootPath))
+        {
+            uploadRootPath = @"D:\T_Shirt_Shop_Uploads";
+        }
 
-        var uploadFolder = Path.Combine(webRoot, "uploads", "products");
+        var uploadFolder = Path.Combine(uploadRootPath, "products");
         Directory.CreateDirectory(uploadFolder);
 
         var fileName = $"{Guid.NewGuid():N}{extension.ToLowerInvariant()}";

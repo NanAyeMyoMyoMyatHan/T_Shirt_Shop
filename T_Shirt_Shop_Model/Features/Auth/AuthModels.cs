@@ -93,9 +93,26 @@ public sealed class GetAdminDashboardRequestModel
 {
 }
 
+public sealed class DashboardDailyTrendModel
+{
+    public DateTime Date { get; set; }
+
+    public string Label { get; set; } = string.Empty;
+
+    public int UserCount { get; set; }
+
+    public int OrderCount { get; set; }
+}
+
 public sealed class GetAdminDashboardResponseModel
 {
     public int TotalOrders { get; set; }
+
+    public int TotalUsers { get; set; }
+
+    public decimal TotalRevenue { get; set; }
+
+    public IReadOnlyList<DashboardDailyTrendModel> DailyTrends { get; set; } = Array.Empty<DashboardDailyTrendModel>();
 
     public DateTime LoadedAt { get; set; }
 }

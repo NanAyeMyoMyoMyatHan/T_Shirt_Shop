@@ -1,0 +1,489 @@
+@page "/admin/orders"
+@attribute [Authorize]
+@using System.ComponentModel.DataAnnotations
+@inject ApiServices ApiServices
+@inject AuthenticationStateProvider AuthStateProvider
+@inject UiNotificationService Notifications
+
+<PageTitle>Orders - EVERYDAY</PageTitle>
+
+<PermissionGate PermissionCode="ORDER_VIEW">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+        <div>
+            <h1 class="h3 fw-semibold mb-1">Orders</h1>
+            <p class="text-muted mb-0">Track pending, in-delivery, delivered, and cancelled orders.</p>
+        </div>
+    </div>
+
+    @if (_summary is not null)
+    {
+        <div class="row g-3 mb-4">
+            <div class="col-6 col-xl">
+                <div class="everyday-card p-3 h-100">
+                    <div class="everyday-stat-label">Total Orders</div>
+                    <div class="everyday-stat-value">@_summary.TotalOrders</div>
+                </div>
+            </div>
+            <div class="col-6 col-xl">
+                <div class="everyday-card p-3 h-100">
+                    <div class="everyday-stat-label">Pending</div>
+                    <div class="everyday-stat-value">@_summary.PendingOrders</div>
+                </div>
+            </div>
+            <div class="col-6 col-xl">
+                <div class="everyday-card p-3 h-100">
+                    <div class="everyday-stat-label">To Deliver</div>
+                    <div class="everyday-stat-value">@_summary.InDeliveryOrders</div>
+                </div>
+            </div>
+            <div class="col-6 col-xl">
+                <div class="everyday-card p-3 h-100">
+                    <div class="everyday-stat-label">Delivered</div>
+                    <div class="everyday-stat-value">@_summary.DeliveredOrders</div>
+                </div>
+            </div>
+            <div class="col-6 col-xl">
+                <div class="everyday-card p-3 h-100">
+                    <div class="everyday-stat-label">Cancelled</div>
+                    <div class="everyday-stat-value">@_summary.CancelledOrders</div>
+                </div>
+            </div>
+        </div>
+    }
+
+    <div class="everyday-card p-4">
+        <div class="row g-2 mb-3 align-items-center">
+            <div class="col-12 col-md-7">
+                <input class="form-control everyday-input"
+                       placeholder="Search by order number, recipient name, or phone..."
+                       @bind="_searchTerm"
+                       @bind:event="oninput"
+                       @onkeydown="HandleSearchKeyDownAsync" />
+            </div>
+            <div class="col-12 col-md-5 d-flex gap-2">
+                <button type="button"
+                        class="btn btn-primary flex-grow-1"
+                        disabled="@_isLoading"
+                        @onclick="SearchAsync">
+                    Search
+                </button>
+                @if (!string.IsNullOrWhiteSpace(_searchTerm))
+                {
+                    <button type="button"
+                            class="btn everyday-btn-outline"
+                            disabled="@_isLoading"
+                            @onclick="ClearSearchAsync">
+                        Clear
+                    </button>
+                }
+            </div>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2 mb-3 pb-2 border-bottom">
+            @foreach (var filter in StatusFilterOptions)
+            {
+                <button type="button"
+                        class="btn btn-sm @(_statusFilter == filter.Value ? "btn-primary" : "everyday-btn-outline")"
+                        disabled="@_isLoading"
+                        @onclick="() => SelectFilterAsync(filter.Value)">
+                    @filter.Label
+                </button>
+            }
+        </div>
+
+        @if (_isLoading)
+        {
+            <div class="py-4 text-muted">Loading orders...</div>
+        }
+        else if (_orders.Count == 0)
+        {
+            <div class="py-4 text-center text-muted">
+                <p class="mb-0">No orders match your current filter.</p>
+            </div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Order #</th>
+                            <th>Customer / Phone</th>
+                            <th>Source</th>
+                            <th>Items</th>
+                            <th>Total</th>
+                            <th>Payment</th>
+                            <th>Status</th>
+                            <th>Date</th>
+                            <th class="text-end">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var order in _orders)
+                        {
+                            var isTerminal = order.OrderStatus == OrderStatuses.Delivered || order.OrderStatus == OrderStatuses.Cancelled;
+                            <tr @key="order.OrderId">
+                                <td>
+                                    <a class="fw-semibold text-decoration-none"
+                                       style="color: var(--color-primary);"
+                                       href="@($"/admin/orders/{order.OrderId}")">
+                                        @order.OrderNumber
+                                    </a>
+                                    @if (order.OrderStatus == OrderStatuses.Cancelled && !string.IsNullOrWhiteSpace(order.CancelReason))
+                                    {
+                                        <div class="small text-danger" style="max-width: 240px;">
+                                            Reason: @order.CancelReason
+                                        </div>
+                                    }
+                                </td>
+                                <td>
+                                    <div class="fw-medium">@order.ShippingRecipientName</div>
+                                    <div class="small text-muted">@order.ShippingPhoneNumber</div>
+                                </td>
+                                <td>
+                                    <span class="everyday-perm-chip">@order.OrderSource</span>
+                                </td>
+                                <td>@order.TotalItems</td>
+                                <td><strong>@order.TotalAmount.ToString("N0") MMK</strong></td>
+                                <td>
+                                    @if (!string.IsNullOrWhiteSpace(order.PaymentMethod))
+                                    {
+                                        <span class="small fw-medium">@order.PaymentMethod</span>
+                                        <div class="small text-muted">@order.PaymentStatus</div>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">-</span>
+                                    }
+                                </td>
+                                <td>
+                                    <OrderStatusBadge Status="@order.OrderStatus" />
+                                </td>
+                                <td>@order.CreatedAt.ToString("yyyy-MM-dd HH:mm")</td>
+                                <td class="text-end text-nowrap">
+                                    <div class="d-inline-flex flex-wrap gap-1 justify-content-end">
+                                        <a class="btn btn-sm everyday-btn-outline" href="@($"/admin/orders/{order.OrderId}")">
+                                            Details
+                                        </a>
+                                        @if (_canUpdateOrder && !isTerminal)
+                                        {
+                                            <button type="button"
+                                                    class="btn btn-sm everyday-btn-accent"
+                                                    @onclick="() => OpenStatusModal(order)">
+                                                Status
+                                            </button>
+                                            <button type="button"
+                                                    class="btn btn-sm btn-outline-danger"
+                                                    @onclick="() => OpenCancelModal(order)">
+                                                Cancel
+                                            </button>
+                                        }
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+        <PaginationBar PageNo="_pageNo"
+                       PageSize="_pageSize"
+                       TotalCount="_totalCount"
+                       IsDisabled="_isLoading"
+                       OnPageChanged="HandlePageChangedAsync"
+                       OnPageSizeChanged="HandlePageSizeChangedAsync" />
+    </div>
+</PermissionGate>
+
+@* Update Status Modal *@
+<AppModal IsOpen="_statusModalOrder is not null"
+          Title="Update Order Status"
+          Subtitle="@(_statusModalOrder is null ? null : $"{_statusModalOrder.OrderNumber} — {_statusModalOrder.ShippingRecipientName}")"
+          Size="AppModalSize.Small"
+          IsBusy="_isUpdatingStatus"
+          OnClose="() => { if (!_isUpdatingStatus) _statusModalOrder = null; }">
+    <ChildContent>
+        @if (_statusModalOrder is not null)
+        {
+            <div class="mb-3">
+                <label class="form-label everyday-label" for="orderStatusSelect">Target Status</label>
+                <select id="orderStatusSelect"
+                        class="form-select everyday-input"
+                        @bind="_targetStatus"
+                        disabled="@_isUpdatingStatus">
+                    @foreach (var status in OrderStatuses.UpdatableTargets)
+                    {
+                        <option value="@status">@status</option>
+                    }
+                </select>
+                <div class="small text-muted mt-2">
+                    Moving an order from Pending to Confirmed/Processing/Shipped/Delivered finalizes reserved stock deduction automatically.
+                </div>
+            </div>
+
+            <div class="d-flex justify-content-end gap-2">
+                <button type="button"
+                        class="btn everyday-btn-outline"
+                        disabled="@_isUpdatingStatus"
+                        @onclick="() => _statusModalOrder = null">
+                    Close
+                </button>
+                <button type="button"
+                        class="btn everyday-btn-accent"
+                        disabled="@_isUpdatingStatus"
+                        @onclick="ConfirmStatusUpdateAsync">
+                    @(_isUpdatingStatus ? "Updating..." : "Update Status")
+                </button>
+            </div>
+        }
+    </ChildContent>
+</AppModal>
+
+@* Cancel Order Modal *@
+<AppModal IsOpen="_cancelModalOrder is not null"
+          Title="Cancel Order"
+          Subtitle="@(_cancelModalOrder is null ? null : $"{_cancelModalOrder.OrderNumber} — {_cancelModalOrder.ShippingRecipientName}")"
+          Size="AppModalSize.Small"
+          IsBusy="_isCancellingOrder"
+          OnClose="() => { if (!_isCancellingOrder) _cancelModalOrder = null; }">
+    <ChildContent>
+        @if (_cancelModalOrder is not null)
+        {
+            <EditForm Model="_cancelForm" OnValidSubmit="ConfirmCancelOrderAsync">
+                <DataAnnotationsValidator />
+
+                <div class="alert everyday-alert-info small mb-3">
+                    Cancelling this order will release reserved stock (or restock deducted items) and record the reason to send to the customer.
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label everyday-label" for="cancelReasonInput">Cancellation Reason (Required)</label>
+                    <InputTextArea id="cancelReasonInput"
+                                   class="form-control everyday-input"
+                                   rows="3"
+                                   @bind-Value="_cancelForm.CancelReason"
+                                   placeholder="e.g. Customer requested cancellation via phone / Out of stock on damaged batch"
+                                   disabled="@_isCancellingOrder" />
+                    <ValidationMessage For="() => _cancelForm.CancelReason" class="everyday-validation" />
+                </div>
+
+                <div class="d-flex justify-content-end gap-2">
+                    <button type="button"
+                            class="btn everyday-btn-outline"
+                            disabled="@_isCancellingOrder"
+                            @onclick="() => _cancelModalOrder = null">
+                        Keep Order
+                    </button>
+                    <button type="submit"
+                            class="btn btn-danger"
+                            disabled="@_isCancellingOrder">
+                        @(_isCancellingOrder ? "Cancelling..." : "Confirm Cancel")
+                    </button>
+                </div>
+            </EditForm>
+        }
+    </ChildContent>
+</AppModal>
+
+@* Customer Notice Modal after Cancel *@
+<AppModal IsOpen="!string.IsNullOrWhiteSpace(_customerNoticeText)"
+          Title="Customer Cancellation Notice"
+          Subtitle="Copy and send this cancellation notice to the customer."
+          Size="AppModalSize.Small"
+          OnClose="() => _customerNoticeText = null">
+    <ChildContent>
+        <textarea class="form-control everyday-input mb-3" rows="4" readonly>@_customerNoticeText</textarea>
+        <div class="d-flex justify-content-end">
+            <button type="button" class="btn everyday-btn-accent" @onclick="() => _customerNoticeText = null">Done</button>
+        </div>
+    </ChildContent>
+</AppModal>
+
+@code {
+    private static readonly (string Value, string Label)[] StatusFilterOptions =
+    {
+        (OrderStatusFilters.All, "All Orders"),
+        (OrderStatusFilters.Pending, "Pending"),
+        (OrderStatusFilters.ToDeliver, "To Deliver"),
+        (OrderStatusFilters.Delivered, "Delivered"),
+        (OrderStatusFilters.Cancelled, "Cancelled")
+    };
+
+    private GetOrderSummaryResponseModel? _summary;
+    private IReadOnlyList<OrderListItemModel> _orders = Array.Empty<OrderListItemModel>();
+
+    private string _searchTerm = string.Empty;
+    private string _statusFilter = OrderStatusFilters.All;
+    private int _pageNo = DevCode.DefaultPageNo;
+    private int _pageSize = DevCode.DefaultPageSize;
+    private int _totalCount;
+
+    private bool _isLoading = true;
+    private bool _canUpdateOrder;
+
+    private OrderListItemModel? _statusModalOrder;
+    private string _targetStatus = OrderStatuses.Confirmed;
+    private bool _isUpdatingStatus;
+
+    private OrderListItemModel? _cancelModalOrder;
+    private CancelForm _cancelForm = new();
+    private bool _isCancellingOrder;
+    private string? _customerNoticeText;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        if (!authState.User.HasPermission("ORDER_VIEW"))
+        {
+            _isLoading = false;
+            return;
+        }
+
+        _canUpdateOrder = authState.User.HasPermission("ORDER_UPDATE");
+        await Task.WhenAll(LoadSummaryAsync(), LoadOrdersAsync());
+    }
+
+    private async Task LoadSummaryAsync()
+    {
+        var result = await ApiServices.GetOrderSummaryAsync();
+        if (result.IsSuccess && result.Data is not null)
+        {
+            _summary = result.Data;
+        }
+    }
+
+    private async Task LoadOrdersAsync()
+    {
+        _isLoading = true;
+        var result = await ApiServices.GetOrdersPagedListAsync(new GetOrdersPagedListRequestModel
+        {
+            PageNo = _pageNo,
+            PageSize = _pageSize,
+            SearchTerm = _searchTerm,
+            StatusFilter = _statusFilter
+        });
+
+        if (result.IsSuccess && result.Data is not null)
+        {
+            _orders = result.Data.Items;
+            _totalCount = result.Data.TotalCount;
+            _pageNo = result.Data.PageNo;
+            _pageSize = result.Data.PageSize;
+        }
+        else
+        {
+            Notifications.ShowError(result.Message);
+        }
+
+        _isLoading = false;
+    }
+
+    private async Task SearchAsync()
+    {
+        _pageNo = DevCode.DefaultPageNo;
+        await LoadOrdersAsync();
+    }
+
+    private async Task ClearSearchAsync()
+    {
+        _searchTerm = string.Empty;
+        _pageNo = DevCode.DefaultPageNo;
+        await LoadOrdersAsync();
+    }
+
+    private async Task HandleSearchKeyDownAsync(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+        {
+            await SearchAsync();
+        }
+    }
+
+    private async Task SelectFilterAsync(string filter)
+    {
+        _statusFilter = filter;
+        _pageNo = DevCode.DefaultPageNo;
+        await LoadOrdersAsync();
+    }
+
+    private async Task HandlePageChangedAsync(int page)
+    {
+        _pageNo = page;
+        await LoadOrdersAsync();
+    }
+
+    private async Task HandlePageSizeChangedAsync(int size)
+    {
+        _pageSize = size;
+        _pageNo = DevCode.DefaultPageNo;
+        await LoadOrdersAsync();
+    }
+
+    private void OpenStatusModal(OrderListItemModel order)
+    {
+        _statusModalOrder = order;
+        _targetStatus = order.OrderStatus == OrderStatuses.Pending ? OrderStatuses.Confirmed : order.OrderStatus;
+    }
+
+    private async Task ConfirmStatusUpdateAsync()
+    {
+        if (_statusModalOrder is null) return;
+
+        _isUpdatingStatus = true;
+        var result = await ApiServices.UpdateOrderStatusAsync(new UpdateOrderStatusRequestModel
+        {
+            OrderId = _statusModalOrder.OrderId,
+            NewStatus = _targetStatus
+        });
+        _isUpdatingStatus = false;
+
+        if (result.IsSuccess)
+        {
+            _statusModalOrder = null;
+            Notifications.ShowSuccess(result.Message);
+            await Task.WhenAll(LoadSummaryAsync(), LoadOrdersAsync());
+        }
+        else
+        {
+            Notifications.ShowError(result.Message);
+        }
+    }
+
+    private void OpenCancelModal(OrderListItemModel order)
+    {
+        _cancelModalOrder = order;
+        _cancelForm = new CancelForm();
+    }
+
+    private async Task ConfirmCancelOrderAsync()
+    {
+        if (_cancelModalOrder is null) return;
+
+        _isCancellingOrder = true;
+        var result = await ApiServices.CancelOrderAsync(new CancelOrderRequestModel
+        {
+            OrderId = _cancelModalOrder.OrderId,
+            CancelReason = _cancelForm.CancelReason.Trim()
+        });
+        _isCancellingOrder = false;
+
+        if (result.IsSuccess && result.Data is not null)
+        {
+            _cancelModalOrder = null;
+            _customerNoticeText = result.Data.CustomerNoticeMessage;
+            Notifications.ShowSuccess(result.Message);
+            await Task.WhenAll(LoadSummaryAsync(), LoadOrdersAsync());
+        }
+        else
+        {
+            Notifications.ShowError(result.Message);
+        }
+    }
+
+    private sealed class CancelForm
+    {
+        [Required(ErrorMessage = "Cancellation reason is required.")]
+        public string CancelReason { get; set; } = string.Empty;
+    }
+}

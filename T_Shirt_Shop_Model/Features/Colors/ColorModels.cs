@@ -10,6 +10,11 @@ public sealed class CreateColorRequestModel
     public string? ColorCode { get; set; }
 }
 
+public sealed class BulkCreateColorsRequestModel
+{
+    public IReadOnlyList<CreateColorRequestModel> Colors { get; set; } = Array.Empty<CreateColorRequestModel>();
+}
+
 public sealed class UpdateColorRequestModel
 {
     public int ColorId { get; set; }
@@ -38,3 +43,9 @@ public sealed class GetColorsResponseModel
 public sealed class CreateColorResponseModel : ColorResponseModel { }
 public sealed class GetColorResponseModel : ColorResponseModel { }
 public sealed class UpdateColorResponseModel : ColorResponseModel { }
+
+public sealed class BulkCreateColorsResponseModel
+{
+    public int CreatedCount { get; set; }
+    public IReadOnlyList<ColorResponseModel> Colors { get; set; } = Array.Empty<ColorResponseModel>();
+}

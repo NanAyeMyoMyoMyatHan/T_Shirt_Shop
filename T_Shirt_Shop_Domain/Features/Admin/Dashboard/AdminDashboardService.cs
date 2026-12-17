@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using T_Shirt_Shop_Database.AppDbContextModels;
@@ -13,6 +14,8 @@ public interface IAdminDashboardService
 
 public sealed class AdminDashboardService : IAdminDashboardService
 {
+    private const int DefaultTrendDays = 7;
+
     private readonly AppDbContext _database;
     private readonly ILogger<AdminDashboardService> _logger;
 
@@ -32,11 +35,27 @@ public sealed class AdminDashboardService : IAdminDashboardService
                 .SqlQuery<DashboardSummaryRecord>($"EXEC dbo.sp_GetAdminDashboardSummary")
                 .ToListAsync(cancellationToken);
 
+            var trendRecords = await _database.Database
+                .SqlQuery<DashboardTrendRecord>($"EXEC dbo.sp_GetAdminDashboardDailyTrends @Days = {DefaultTrendDays}")
+                .ToListAsync(cancellationToken);
+
             var summary = summaryRecords.FirstOrDefault();
+            var trends = trendRecords
+                .Select(item => new DashboardDailyTrendModel
+                {
+                    Date = item.TrendDate,
+                    Label = item.TrendDate.ToString("MMM dd", CultureInfo.InvariantCulture),
+                    UserCount = item.UserCount,
+                    OrderCount = item.OrderCount
+                })
+                .ToList();
 
             var response = new GetAdminDashboardResponseModel
             {
                 TotalOrders = summary?.TotalOrders ?? 0,
+                TotalUsers = summary?.TotalUsers ?? 0,
+                TotalRevenue = summary?.TotalRevenue ?? 0m,
+                DailyTrends = trends,
                 LoadedAt = DateTime.UtcNow
             };
 
@@ -52,5 +71,14 @@ public sealed class AdminDashboardService : IAdminDashboardService
     private sealed class DashboardSummaryRecord
     {
         public int TotalOrders { get; set; }
+        public int TotalUsers { get; set; }
+        public decimal TotalRevenue { get; set; }
+    }
+
+    private sealed class DashboardTrendRecord
+    {
+        public DateTime TrendDate { get; set; }
+        public int UserCount { get; set; }
+        public int OrderCount { get; set; }
     }
 }

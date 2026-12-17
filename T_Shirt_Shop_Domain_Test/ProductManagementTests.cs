@@ -6,6 +6,7 @@ using T_Shirt_Shop_Model.Features.Colors;
 using T_Shirt_Shop_Model.Features.Inventory;
 using T_Shirt_Shop_Model.Features.Products;
 using T_Shirt_Shop_Model.Features.ProductVariants;
+using T_Shirt_Shop_Shared;
 using Xunit;
 
 namespace T_Shirt_Shop_Domain_Test;
@@ -168,5 +169,14 @@ public sealed class ProductManagementTests
             Quantity = 20,
             Reason = "New inventory received"
         }).IsSuccess);
+    }
+
+    [Fact]
+    public void ColorNameHelper_ResolvesClosestColorNameFromHex()
+    {
+        Assert.Equal("Muted Olive", ColorNameHelper.ResolveClosestColorName("#879078"));
+        Assert.Equal("Charcoal", ColorNameHelper.ResolveClosestColorName("#292A26"));
+        Assert.Equal("White", ColorNameHelper.ResolveClosestColorName("#FFFFFF"));
+        Assert.Equal("Black", ColorNameHelper.ResolveClosestColorName("#000000"));
     }
 }

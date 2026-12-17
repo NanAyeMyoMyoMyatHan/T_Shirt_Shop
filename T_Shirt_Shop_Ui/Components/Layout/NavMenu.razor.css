@@ -24,6 +24,15 @@
     font-size: 1.1rem;
 }
 
+.nav-item ::deep .nav-icon {
+    width: 1.15rem;
+    height: 1.15rem;
+    min-width: 1.15rem;
+    min-height: 1.15rem;
+    margin-right: 0.75rem;
+    flex-shrink: 0;
+}
+
 .bi {
     display: inline-block;
     position: relative;

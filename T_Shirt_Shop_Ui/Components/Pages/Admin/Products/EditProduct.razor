@@ -267,33 +267,42 @@
     private async Task HandleImageUploadAsync(InputFileChangeEventArgs args)
     {
         _isUploadingImages = true;
-        foreach (var file in args.GetMultipleFiles(10))
+        try
         {
-            if (file.Size > MaxFileBytes)
+            foreach (var file in args.GetMultipleFiles(10))
             {
-                Notifications.ShowWarning($"'{file.Name}' exceeds 5 MB limit.");
-                continue;
-            }
-
-            await using var stream = file.OpenReadStream(MaxFileBytes);
-            var uploadResult = await ApiServices.UploadProductImageAsync(stream, file.Name, file.ContentType);
-            if (uploadResult.IsSuccess && uploadResult.Data is not null)
-            {
-                _images.Add(new CreateProductImageInputModel
+                if (file.Size > MaxFileBytes)
                 {
-                    ImageUrl = uploadResult.Data.ImageUrl,
-                    IsPrimary = _images.Count == 0,
-                    DisplayOrder = _images.Count + 1
-                });
-                _hasUnsavedChanges = true;
-            }
-            else
-            {
-                Notifications.ShowError(uploadResult.Message);
+                    Notifications.ShowWarning($"'{file.Name}' exceeds 5 MB limit.");
+                    continue;
+                }
+
+                await using var stream = file.OpenReadStream(MaxFileBytes);
+                var uploadResult = await ApiServices.UploadProductImageAsync(stream, file.Name, file.ContentType);
+                if (uploadResult.IsSuccess && uploadResult.Data is not null)
+                {
+                    _images.Add(new CreateProductImageInputModel
+                    {
+                        ImageUrl = uploadResult.Data.ImageUrl,
+                        IsPrimary = _images.Count == 0,
+                        DisplayOrder = _images.Count + 1
+                    });
+                    _hasUnsavedChanges = true;
+                }
+                else
+                {
+                    Notifications.ShowError(uploadResult.Message);
+                }
             }
         }
-
-        _isUploadingImages = false;
+        catch (Exception)
+        {
+            Notifications.ShowError("Could not read one or more selected image files. Please try again.");
+        }
+        finally
+        {
+            _isUploadingImages = false;
+        }
     }
 
     private void SetPrimaryImage(int index)

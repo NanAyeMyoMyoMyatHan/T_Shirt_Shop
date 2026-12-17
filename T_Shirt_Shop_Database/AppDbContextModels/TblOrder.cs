@@ -23,6 +23,16 @@ public partial class TblOrder
 
     public string OrderStatus { get; set; } = null!;
 
+    public string OrderSource { get; set; } = "Online";
+
+    public string? Notes { get; set; }
+
+    public string? CancelReason { get; set; }
+
+    public DateTime? CancelledAt { get; set; }
+
+    public int? CancelledBy { get; set; }
+
     public DateTime CreatedAt { get; set; }
 
     public DateTime? UpdatedAt { get; set; }
