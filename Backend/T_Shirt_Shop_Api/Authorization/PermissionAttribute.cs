@@ -7,11 +7,20 @@ public sealed class PermissionAttribute : AuthorizeAttribute
 {
     public const string PolicyPrefix = "Permission:";
 
-    public PermissionAttribute(string permissionCode)
+    public PermissionAttribute(params string[] permissionCodes)
     {
-        PermissionCode = permissionCode;
-        Policy = $"{PolicyPrefix}{permissionCode}";
+        var normalizedCodes = (permissionCodes ?? Array.Empty<string>())
+            .Where(code => !string.IsNullOrWhiteSpace(code))
+            .Select(code => code.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        PermissionCodes = normalizedCodes;
+        PermissionCode = normalizedCodes.FirstOrDefault() ?? string.Empty;
+        Policy = $"{PolicyPrefix}{string.Join(',', normalizedCodes)}";
     }
 
     public string PermissionCode { get; }
+
+    public IReadOnlyList<string> PermissionCodes { get; }
 }

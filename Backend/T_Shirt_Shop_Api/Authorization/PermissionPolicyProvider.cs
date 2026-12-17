@@ -26,10 +26,13 @@ public sealed class PermissionPolicyProvider : IAuthorizationPolicyProvider
     {
         if (policyName.StartsWith(PermissionAttribute.PolicyPrefix, StringComparison.OrdinalIgnoreCase))
         {
-            var permissionCode = policyName[PermissionAttribute.PolicyPrefix.Length..].Trim();
+            var rawCodes = policyName[PermissionAttribute.PolicyPrefix.Length..];
+            var permissionCodes = rawCodes
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
             var policy = new AuthorizationPolicyBuilder()
                 .RequireAuthenticatedUser()
-                .AddRequirements(new PermissionRequirement(permissionCode))
+                .AddRequirements(new PermissionRequirement(permissionCodes))
                 .Build();
 
             return Task.FromResult<AuthorizationPolicy?>(policy);

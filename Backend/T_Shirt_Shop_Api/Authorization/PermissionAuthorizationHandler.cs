@@ -26,21 +26,23 @@ public sealed class PermissionAuthorizationHandler : AuthorizationHandler<Permis
                           ?? context.User.FindFirstValue("user_id")
                           ?? context.User.FindFirstValue(JwtRegisteredClaimNames.Sub);
 
-        if (!int.TryParse(userIdClaim, out var userId) || userId <= 0)
+        if (!int.TryParse(userIdClaim, out var userId) || userId <= 0 || requirement.PermissionCodes.Count == 0)
         {
             return;
         }
 
-        var hasPermission = await _authService.HasPermissionAsync(userId, requirement.PermissionCode);
-        if (hasPermission)
+        foreach (var code in requirement.PermissionCodes)
         {
-            context.Succeed(requirement);
-            return;
+            if (await _authService.HasPermissionAsync(userId, code))
+            {
+                context.Succeed(requirement);
+                return;
+            }
         }
 
         _logger.LogWarning(
-            "[T_Shirt_Shop_Api] HandleRequirementAsync => Permission denied. UserId={UserId}, Permission={Permission}",
+            "[T_Shirt_Shop_Api] HandleRequirementAsync => Permission denied. UserId={UserId}, RequiredPermissions={Permissions}",
             userId,
-            requirement.PermissionCode);
+            string.Join(',', requirement.PermissionCodes));
     }
 }

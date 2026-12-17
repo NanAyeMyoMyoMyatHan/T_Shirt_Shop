@@ -26,7 +26,7 @@ public sealed class UsersController : ControllerBase
         return this.ToActionResult(result);
     }
 
-    [Permission("USER_VIEW")]
+    [Permission("USER_VIEW", "USER_EDIT")]
     [HttpGet("detail")]
     public async Task<IActionResult> GetDetail([FromQuery] GetUserRequestModel request)
     {
@@ -34,7 +34,7 @@ public sealed class UsersController : ControllerBase
         return this.ToActionResult(result);
     }
 
-    [Permission("USER_CREATE")]
+    [Permission("USER_CREATE", "USER_EDIT")]
     [HttpGet("roles")]
     public async Task<IActionResult> GetRoles([FromQuery] GetRolesRequestModel request)
     {
@@ -54,7 +54,8 @@ public sealed class UsersController : ControllerBase
     [HttpPut]
     public async Task<IActionResult> Update([FromBody] UpdateUserRequestModel request)
     {
-        var result = await _userService.UpdateUserAsync(request);
+        var actingUserId = User.GetAuthenticatedUserId();
+        var result = await _userService.UpdateUserAsync(request, actingUserId);
         return this.ToActionResult(result);
     }
 
@@ -62,7 +63,8 @@ public sealed class UsersController : ControllerBase
     [HttpPost("delete")]
     public async Task<IActionResult> Delete([FromBody] DeleteUserRequestModel request)
     {
-        var result = await _userService.DeleteUserAsync(request);
+        var actingUserId = User.GetAuthenticatedUserId();
+        var result = await _userService.DeleteUserAsync(request, actingUserId);
         return this.ToActionResult(result);
     }
 }

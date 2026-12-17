@@ -131,6 +131,7 @@ try
         app.UseHttpsRedirection();
     }
 
+    app.UseStaticFiles();
     app.UseRateLimiter();
     app.UseAuthentication();
     app.UseAuthorization();
