@@ -9,11 +9,19 @@ public partial class TblProduct
 
     public string ProductName { get; set; } = null!;
 
+    public string? ProductCode { get; set; }
+
     public string? Description { get; set; }
 
     public decimal BasePrice { get; set; }
 
     public bool IsActive { get; set; }
+
+    public bool IsArchived { get; set; }
+
+    public DateTime? ArchivedAt { get; set; }
+
+    public int? ArchivedBy { get; set; }
 
     public bool IsDeleted { get; set; }
 

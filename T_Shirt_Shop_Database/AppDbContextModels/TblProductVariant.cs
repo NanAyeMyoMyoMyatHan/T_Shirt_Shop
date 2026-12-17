@@ -19,6 +19,10 @@ public partial class TblProductVariant
 
     public int StockQuantity { get; set; }
 
+    public int ReservedQuantity { get; set; }
+
+    public byte[] RowVersion { get; set; } = null!;
+
     public bool IsDeleted { get; set; }
 
     public DateTime? DeletedAt { get; set; }

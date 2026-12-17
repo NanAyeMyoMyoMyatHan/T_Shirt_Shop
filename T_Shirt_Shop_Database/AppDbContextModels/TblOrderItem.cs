@@ -13,6 +13,10 @@ public partial class TblOrderItem
 
     public string ProductName { get; set; } = null!;
 
+    public string? ProductCode { get; set; }
+
+    public string? Sku { get; set; }
+
     public string SizeName { get; set; } = null!;
 
     public string ColorName { get; set; } = null!;
