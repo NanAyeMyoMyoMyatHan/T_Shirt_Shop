@@ -1,12 +1,17 @@
 using System.IdentityModel.Tokens.Jwt;
-using System.Security.Claims;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
+using T_Shirt_Shop_Api.Authorization;
 using T_Shirt_Shop_Api.Services;
 using T_Shirt_Shop_Database.AppDbContextModels;
 using T_Shirt_Shop_Domain.Features.Admin.Auth;
+using T_Shirt_Shop_Domain.Features.Admin.Permissions;
 using T_Shirt_Shop_Domain.Features.Admin.User;
 using T_Shirt_Shop_Model.Features.Auth;
+using T_Shirt_Shop_Model.Features.Permissions;
+using T_Shirt_Shop_Model.Features.Users;
+using T_Shirt_Shop_Shared;
+using T_Shirt_Shop_Shared.Notifications;
 using T_Shirt_Shop_Ui.Authorization;
 using T_Shirt_Shop_Ui.Services;
 using Xunit;
@@ -125,11 +130,11 @@ public sealed class AdminAuthTests
     }
 
     [Fact]
-    public void UserValidationPolicy_ValidatesEnglishAndDigitsInputs()
+    public void UserValidationPolicy_ValidatesEnglishAndDigitsInputsForCreateAndUpdate()
     {
         var policy = new UserValidationPolicy();
 
-        Assert.False(policy.ValidateCreate(new T_Shirt_Shop_Model.Features.Users.CreateUserRequestModel
+        Assert.False(policy.ValidateCreate(new CreateUserRequestModel
         {
             FullName = "မောင်မောင်",
             Username = "mgmg",
@@ -138,7 +143,7 @@ public sealed class AdminAuthTests
             Role = "Staff"
         }).IsSuccess);
 
-        Assert.False(policy.ValidateCreate(new T_Shirt_Shop_Model.Features.Users.CreateUserRequestModel
+        Assert.False(policy.ValidateCreate(new CreateUserRequestModel
         {
             FullName = "Mg Mg",
             Username = "mg mg",
@@ -147,7 +152,7 @@ public sealed class AdminAuthTests
             Role = "Staff"
         }).IsSuccess);
 
-        Assert.False(policy.ValidateCreate(new T_Shirt_Shop_Model.Features.Users.CreateUserRequestModel
+        Assert.False(policy.ValidateCreate(new CreateUserRequestModel
         {
             FullName = "Mg Mg",
             Username = "mgmg",
@@ -157,7 +162,7 @@ public sealed class AdminAuthTests
             Role = "Staff"
         }).IsSuccess);
 
-        Assert.True(policy.ValidateCreate(new T_Shirt_Shop_Model.Features.Users.CreateUserRequestModel
+        Assert.True(policy.ValidateCreate(new CreateUserRequestModel
         {
             FullName = "Mg Mg",
             Username = "mg.mg_01",
@@ -166,5 +171,126 @@ public sealed class AdminAuthTests
             Phone = "09123456789",
             Role = "Staff"
         }).IsSuccess);
+
+        Assert.False(policy.ValidateUpdate(new UpdateUserRequestModel
+        {
+            UserId = 0,
+            FullName = "Mg Mg",
+            Email = "mgmg@everyday.local",
+            Role = "Staff"
+        }).IsSuccess);
+
+        Assert.False(policy.ValidateUpdate(new UpdateUserRequestModel
+        {
+            UserId = 5,
+            FullName = "Mg Mg",
+            Username = "မြန်မာ",
+            Email = "mgmg@everyday.local",
+            Role = "Staff"
+        }).IsSuccess);
+
+        Assert.False(policy.ValidateUpdate(new UpdateUserRequestModel
+        {
+            UserId = 5,
+            FullName = "Mg Mg",
+            Username = "mgmg",
+            Email = "mgmg@everyday.local",
+            Phone = "09abc",
+            Role = "Staff"
+        }).IsSuccess);
+
+        Assert.False(policy.ValidateUpdate(new UpdateUserRequestModel
+        {
+            UserId = 5,
+            FullName = "Mg Mg",
+            Username = "mgmg",
+            Email = "mgmg@everyday.local",
+            Role = ""
+        }).IsSuccess);
+
+        Assert.True(policy.ValidateUpdate(new UpdateUserRequestModel
+        {
+            UserId = 5,
+            FullName = "Mg Mg",
+            Username = "mg.mg_01",
+            Email = "mgmg@everyday.local",
+            Phone = "09123456789",
+            Role = "Staff",
+            IsActive = true
+        }).IsSuccess);
+    }
+
+    [Fact]
+    public void DevCode_PaginationHelpers_CalculateBoundsAndPagesCorrectly()
+    {
+        Assert.Equal(1, 0.GetTotalPages(10));
+        Assert.Equal(3, 25.GetTotalPages(10));
+        Assert.Equal(3, 99.ClampPageNo(25, 10));
+        Assert.Equal(1, (-2).ClampPageNo(25, 10));
+
+        Assert.False(1.HasPreviousPage());
+        Assert.True(2.HasPreviousPage());
+        Assert.True(2.HasNextPage(25, 10));
+        Assert.False(3.HasNextPage(25, 10));
+
+        Assert.Equal(0, 1.GetStartItemNumber(10, 0));
+        Assert.Equal(0, 1.GetEndItemNumber(10, 0));
+        Assert.Equal(11, 2.GetStartItemNumber(10, 25));
+        Assert.Equal(20, 2.GetEndItemNumber(10, 25));
+        Assert.Equal(25, 3.GetEndItemNumber(10, 25));
+
+        var visible = 5.GetVisiblePageNumbers(totalCount: 100, pageSize: 10, maxVisiblePages: 5);
+        Assert.Equal(new[] { 3, 4, 5, 6, 7 }, visible);
+    }
+
+    [Fact]
+    public void PermissionValidationPolicy_ValidatesRoleAndPermissionIds()
+    {
+        var policy = new PermissionValidationPolicy();
+
+        Assert.False(policy.ValidateUpdate(null).IsSuccess);
+        Assert.False(policy.ValidateUpdate(new UpdateRolePermissionsRequestModel { RoleId = 0 }).IsSuccess);
+        Assert.False(policy.ValidateUpdate(new UpdateRolePermissionsRequestModel
+        {
+            RoleId = 1,
+            PermissionIds = new[] { 1, 0 }
+        }).IsSuccess);
+
+        Assert.True(policy.ValidateUpdate(new UpdateRolePermissionsRequestModel
+        {
+            RoleId = 1,
+            PermissionIds = new[] { 1, 2, 3 }
+        }).IsSuccess);
+    }
+
+    [Fact]
+    public async Task PermissionPolicyProvider_ParsesMultiplePermissionCodes()
+    {
+        var attribute = new PermissionAttribute("USER_CREATE", "USER_EDIT", "USER_CREATE");
+        Assert.Equal(new[] { "USER_CREATE", "USER_EDIT" }, attribute.PermissionCodes);
+
+        var provider = new PermissionPolicyProvider(Options.Create(new Microsoft.AspNetCore.Authorization.AuthorizationOptions()));
+        var policy = await provider.GetPolicyAsync(attribute.Policy!);
+
+        Assert.NotNull(policy);
+        var requirement = Assert.Single(policy!.Requirements.OfType<PermissionRequirement>());
+        Assert.Equal(new[] { "USER_CREATE", "USER_EDIT" }, requirement.PermissionCodes);
+    }
+
+    [Fact]
+    public void UiNotificationService_PublishesAndDismissesMessages()
+    {
+        using var notifications = new UiNotificationService();
+        notifications.Show(UiNotificationType.Success, "Saved", "User created.", autoDismissMilliseconds: 0);
+        notifications.Show(UiNotificationType.Info, "Notice", "Refreshed.", autoDismissMilliseconds: 0);
+
+        Assert.Equal(2, notifications.Items.Count);
+        Assert.Equal(UiNotificationType.Success, notifications.Items[0].Type);
+
+        notifications.Dismiss(notifications.Items[0].Id);
+        Assert.Single(notifications.Items);
+
+        notifications.Clear();
+        Assert.Empty(notifications.Items);
     }
 }
