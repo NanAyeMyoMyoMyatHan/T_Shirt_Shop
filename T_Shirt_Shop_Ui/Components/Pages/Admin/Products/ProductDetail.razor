@@ -1,0 +1,875 @@
+@page "/admin/products/{ProductId:int}"
+@attribute [Authorize]
+@using System.ComponentModel.DataAnnotations
+@inject ApiServices ApiServices
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager Navigation
+@inject UiNotificationService Notifications
+
+<PageTitle>Product Details - EVERYDAY</PageTitle>
+
+<PermissionGate PermissionCode="PRODUCT_VIEW">
+    @if (_isLoading)
+    {
+        <div class="everyday-card p-4">Loading product details...</div>
+    }
+    else if (_detail is null)
+    {
+        <div class="everyday-card p-4 text-muted">
+            <p class="mb-2">Product was not found.</p>
+            <a class="btn btn-sm everyday-btn-outline" href="/admin/products">Back to Products</a>
+        </div>
+    }
+    else
+    {
+        <div class="d-flex flex-wrap justify-content-between align-items-start mb-4 gap-3">
+            <div>
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                    <h1 class="h3 fw-semibold mb-0">@_detail.Product.ProductName</h1>
+                    <ProductStatusBadge IsActive="_detail.Product.IsActive" IsArchived="_detail.Product.IsArchived" />
+                </div>
+                <p class="text-muted mb-0">
+                    Code: <code>@(_detail.Product.ProductCode ?? "-")</code>
+                    &middot; Base Price: <strong>@_detail.Product.BasePrice.ToString("N0") MMK</strong>
+                    &middot; Available Stock: <strong>@_detail.AvailableStock</strong>
+                </p>
+            </div>
+
+            <div class="d-flex flex-wrap gap-2">
+                <a class="btn everyday-btn-outline" href="/admin/products">Back</a>
+                @if (_canEdit)
+                {
+                    <a class="btn everyday-btn-outline" href="@($"/admin/products/{ProductId}/edit")">Edit Product</a>
+                    <button type="button" class="btn everyday-btn-accent" @onclick="OpenAddVariantsModalAsync">
+                        + Add Variants
+                    </button>
+                    @if (_detail.Product.IsArchived)
+                    {
+                        <button type="button" class="btn everyday-btn-accent" @onclick="() => _archiveAction = ArchiveAction.Restore">
+                            Restore
+                        </button>
+                    }
+                    else
+                    {
+                        <button type="button" class="btn everyday-btn-outline" @onclick="() => _archiveAction = ArchiveAction.Archive">
+                            Archive
+                        </button>
+                    }
+                }
+            </div>
+        </div>
+
+        <div class="everyday-card p-4">
+            <div class="everyday-tab-nav" role="tablist">
+                <button type="button" class="everyday-tab-btn @(_activeTab == TabOverview ? "active" : string.Empty)" @onclick="() => SelectTab(TabOverview)">
+                    Overview
+                </button>
+                <button type="button" class="everyday-tab-btn @(_activeTab == TabVariants ? "active" : string.Empty)" @onclick="() => SelectTab(TabVariants)">
+                    Variants (@_detail.Variants.Count)
+                </button>
+                <button type="button" class="everyday-tab-btn @(_activeTab == TabInventory ? "active" : string.Empty)" @onclick="() => SelectTab(TabInventory)">
+                    Inventory (@_detail.AvailableStock)
+                </button>
+                <button type="button" class="everyday-tab-btn @(_activeTab == TabOrders ? "active" : string.Empty)" @onclick="() => SelectTab(TabOrders)">
+                    Order History (@_detail.OrderHistory.Count)
+                </button>
+            </div>
+
+            @if (_activeTab == TabOverview)
+            {
+                <div class="row g-4">
+                    <div class="col-12 col-lg-5">
+                        @if (_detail.Images.Count == 0)
+                        {
+                            <div class="p-5 text-center rounded border text-muted" style="background-color: var(--color-main-background);">
+                                No product images uploaded.
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="row g-2">
+                                @foreach (var img in _detail.Images)
+                                {
+                                    <div class="col-6" @key="img.ImageId">
+                                        <div class="everyday-image-tile">
+                                            <img src="@ApiServices.ResolveAssetUrl(img.ImageUrl)" alt="@_detail.Product.ProductName" />
+                                            @if (img.IsPrimary)
+                                            {
+                                                <span class="badge everyday-role-badge align-self-start">Primary</span>
+                                            }
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+
+                    <div class="col-12 col-lg-7">
+                        <dl class="row gy-2 mb-0">
+                            <dt class="col-sm-4">Product Name</dt>
+                            <dd class="col-sm-8">@_detail.Product.ProductName</dd>
+
+                            <dt class="col-sm-4">Product Code</dt>
+                            <dd class="col-sm-8"><code>@(_detail.Product.ProductCode ?? "-")</code></dd>
+
+                            <dt class="col-sm-4">Base Price</dt>
+                            <dd class="col-sm-8">@_detail.Product.BasePrice.ToString("N0") MMK</dd>
+
+                            <dt class="col-sm-4">Status</dt>
+                            <dd class="col-sm-8">
+                                <ProductStatusBadge IsActive="_detail.Product.IsActive" IsArchived="_detail.Product.IsArchived" />
+                            </dd>
+
+                            <dt class="col-sm-4">Order History</dt>
+                            <dd class="col-sm-8">
+                                @(_detail.HasOrderHistory ? "Protected (Referenced by customer orders)" : "No orders yet")
+                            </dd>
+
+                            <dt class="col-sm-4">Description</dt>
+                            <dd class="col-sm-8">@(string.IsNullOrWhiteSpace(_detail.Product.Description) ? "-" : _detail.Product.Description)</dd>
+
+                            <dt class="col-sm-4">Created</dt>
+                            <dd class="col-sm-8">@_detail.Product.CreatedAt.ToString("yyyy-MM-dd HH:mm")</dd>
+
+                            <dt class="col-sm-4">Updated</dt>
+                            <dd class="col-sm-8">@(_detail.Product.UpdatedAt?.ToString("yyyy-MM-dd HH:mm") ?? "-")</dd>
+                        </dl>
+                    </div>
+                </div>
+            }
+            else if (_activeTab == TabVariants)
+            {
+                @if (_detail.Variants.Count == 0)
+                {
+                    <div class="py-3 text-muted">
+                        No variants defined yet.
+                        @if (_canEdit)
+                        {
+                            <button type="button" class="btn btn-sm everyday-btn-accent ms-2" @onclick="OpenAddVariantsModalAsync">Add Variants</button>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>SKU</th>
+                                    <th>Color</th>
+                                    <th>Size</th>
+                                    <th>Price</th>
+                                    <th>Stock</th>
+                                    <th>Protection</th>
+                                    <th class="text-end">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var variant in _detail.Variants)
+                                {
+                                    <tr @key="variant.VariantId">
+                                        <td><code>@variant.Sku</code></td>
+                                        <td>
+                                            <span class="everyday-color-swatch me-2" style="background-color: @(variant.ColorCode ?? "#292A26");"></span>
+                                            @variant.ColorName
+                                        </td>
+                                        <td><strong>@variant.SizeName</strong></td>
+                                        <td>@variant.Price.ToString("N0") MMK</td>
+                                        <td>
+                                            @variant.AvailableQuantity
+                                            @if (variant.ReservedQuantity > 0)
+                                            {
+                                                <span class="small text-muted">(@variant.ReservedQuantity reserved)</span>
+                                            }
+                                        </td>
+                                        <td>
+                                            @if (variant.HasOrderHistory)
+                                            {
+                                                <span class="everyday-status-badge everyday-status-archived"
+                                                      title="This variant has order history. Color, size, and SKU cannot be changed to preserve historical order accuracy.">
+                                                    &#128274; Order Protected
+                                                </span>
+                                            }
+                                            else
+                                            {
+                                                <span class="small text-muted">Editable</span>
+                                            }
+                                        </td>
+                                        <td class="text-end text-nowrap">
+                                            <div class="d-inline-flex gap-1">
+                                                @if (_canEdit)
+                                                {
+                                                    <button type="button" class="btn btn-sm everyday-btn-outline" @onclick="() => OpenEditVariantModalAsync(variant)">
+                                                        Edit
+                                                    </button>
+                                                }
+                                                @if (_canInventoryEdit)
+                                                {
+                                                    <button type="button" class="btn btn-sm everyday-btn-outline" @onclick="() => OpenAdjustStock(variant)">
+                                                        Stock
+                                                    </button>
+                                                }
+                                                @if (_canEdit && !variant.HasOrderHistory && !variant.HasCartReferences)
+                                                {
+                                                    <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => _variantPendingDelete = variant">
+                                                        Delete
+                                                    </button>
+                                                }
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            }
+            else if (_activeTab == TabInventory)
+            {
+                <div class="row g-3 mb-4">
+                    <div class="col-4">
+                        <div class="p-3 rounded border" style="background-color: var(--color-main-background);">
+                            <div class="everyday-stat-label">Physical Stock</div>
+                            <div class="everyday-stat-value">@_detail.TotalStock</div>
+                        </div>
+                    </div>
+                    <div class="col-4">
+                        <div class="p-3 rounded border" style="background-color: var(--color-main-background);">
+                            <div class="everyday-stat-label">Reserved</div>
+                            <div class="everyday-stat-value">@_detail.TotalReserved</div>
+                        </div>
+                    </div>
+                    <div class="col-4">
+                        <div class="p-3 rounded border" style="background-color: var(--color-main-background);">
+                            <div class="everyday-stat-label">Available</div>
+                            <div class="everyday-stat-value">@_detail.AvailableStock</div>
+                        </div>
+                    </div>
+                </div>
+
+                <h3 class="h6 fw-semibold mb-2">Variant Stock Levels</h3>
+                <div class="table-responsive mb-4">
+                    <table class="table align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>SKU</th>
+                                <th>Variant</th>
+                                <th>Physical</th>
+                                <th>Reserved</th>
+                                <th>Available</th>
+                                <th>Status</th>
+                                @if (_canInventoryEdit)
+                                {
+                                    <th class="text-end">Action</th>
+                                }
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var variant in _detail.Variants)
+                            {
+                                <tr @key="variant.VariantId">
+                                    <td><code>@variant.Sku</code></td>
+                                    <td>@variant.ColorName / @variant.SizeName</td>
+                                    <td>@variant.StockQuantity</td>
+                                    <td>@variant.ReservedQuantity</td>
+                                    <td><strong>@variant.AvailableQuantity</strong></td>
+                                    <td><StockStatusBadge AvailableQuantity="variant.AvailableQuantity" /></td>
+                                    @if (_canInventoryEdit)
+                                    {
+                                        <td class="text-end">
+                                            <button type="button" class="btn btn-sm everyday-btn-accent" @onclick="() => OpenAdjustStock(variant)">
+                                                Adjust Stock
+                                            </button>
+                                        </td>
+                                    }
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                <h3 class="h6 fw-semibold mb-2">Recent Stock Movements</h3>
+                @if (_productMovements.Count == 0)
+                {
+                    <p class="small text-muted mb-0">No stock movements recorded for this product yet.</p>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>SKU</th>
+                                    <th>Type</th>
+                                    <th>Prev</th>
+                                    <th>Change</th>
+                                    <th>New</th>
+                                    <th>Reason</th>
+                                    <th>Date</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var move in _productMovements)
+                                {
+                                    <tr @key="move.StockMovementId">
+                                        <td><code>@move.Sku</code></td>
+                                        <td>@move.MovementType</td>
+                                        <td>@move.PreviousQuantity</td>
+                                        <td class="@(move.QuantityChanged >= 0 ? "text-success" : "text-danger")">
+                                            @(move.QuantityChanged >= 0 ? $"+{move.QuantityChanged}" : move.QuantityChanged.ToString())
+                                        </td>
+                                        <td><strong>@move.NewQuantity</strong></td>
+                                        <td>@move.Reason</td>
+                                        <td>@move.CreatedAt.ToString("yyyy-MM-dd HH:mm")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            }
+            else if (_activeTab == TabOrders)
+            {
+                @if (_detail.OrderHistory.Count == 0)
+                {
+                    <p class="text-muted mb-0">No customer orders have referenced this product yet.</p>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Order #</th>
+                                    <th>Date</th>
+                                    <th>Variant</th>
+                                    <th>Qty</th>
+                                    <th>Unit Price</th>
+                                    <th>Subtotal</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var order in _detail.OrderHistory)
+                                {
+                                    <tr @key="order.OrderItemId">
+                                        <td><strong>@order.OrderNumber</strong></td>
+                                        <td>@order.OrderDate.ToString("yyyy-MM-dd HH:mm")</td>
+                                        <td>
+                                            <code>@order.Sku</code>
+                                            <div class="small text-muted">@order.ColorName / @order.SizeName</div>
+                                        </td>
+                                        <td>@order.Quantity</td>
+                                        <td>@order.UnitPrice.ToString("N0") MMK</td>
+                                        <td><strong>@order.Subtotal.ToString("N0") MMK</strong></td>
+                                        <td><span class="badge everyday-role-badge">@order.OrderStatus</span></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            }
+        </div>
+    }
+</PermissionGate>
+
+@* Add Variants Modal *@
+<AppModal IsOpen="_isAddVariantsOpen"
+          Title="Add Product Variants"
+          Subtitle="Select new color and size combinations to add without modifying existing variants."
+          Size="AppModalSize.Large"
+          IsBusy="_isSavingVariants"
+          OnClose="() => { if (!_isSavingVariants) _isAddVariantsOpen = false; }">
+    <ChildContent>
+        <div class="row g-3 mb-3">
+            <div class="col-12 col-md-6">
+                <ColorSelector @bind-Colors="_colors"
+                               @bind-SelectedColorIds="_addColorIds"
+                               AllowCreate="true"
+                               IsDisabled="_isSavingVariants" />
+            </div>
+            <div class="col-12 col-md-6">
+                <SizeSelector @bind-Sizes="_sizes"
+                              @bind-SelectedSizeIds="_addSizeIds"
+                              IsDisabled="_isSavingVariants" />
+            </div>
+        </div>
+
+        <button type="button"
+                class="btn btn-sm everyday-btn-outline mb-3"
+                disabled="@(_isSavingVariants || _addColorIds.Count == 0 || _addSizeIds.Count == 0)"
+                @onclick="GenerateNewVariantDrafts">
+            Preview New Combinations
+        </button>
+
+        @if (_newVariantDrafts.Count > 0)
+        {
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Color</th>
+                            <th>Size</th>
+                            <th>SKU</th>
+                            <th>Price</th>
+                            <th>Initial Stock</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @for (var i = 0; i < _newVariantDrafts.Count; i++)
+                        {
+                            var idx = i;
+                            var draft = _newVariantDrafts[idx];
+                            <tr>
+                                <td>@draft.ColorName</td>
+                                <td>@draft.SizeName</td>
+                                <td><input class="form-control form-control-sm everyday-input" @bind="draft.Sku" /></td>
+                                <td><input type="number" step="0.01" min="0" class="form-control form-control-sm everyday-input" @bind="draft.Price" /></td>
+                                <td><input type="number" min="0" class="form-control form-control-sm everyday-input" @bind="draft.StockQuantity" /></td>
+                                <td>
+                                    <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => _newVariantDrafts.RemoveAt(idx)">&times;</button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </ChildContent>
+    <FooterContent>
+        <button type="button" class="btn everyday-btn-outline" disabled="@_isSavingVariants" @onclick="() => _isAddVariantsOpen = false">Cancel</button>
+        <button type="button"
+                class="btn everyday-btn-accent"
+                disabled="@(_isSavingVariants || _newVariantDrafts.Count == 0)"
+                @onclick="SaveNewVariantsAsync">
+            @(_isSavingVariants ? "Adding..." : $"Save {_newVariantDrafts.Count} Variant(s)")
+        </button>
+    </FooterContent>
+</AppModal>
+
+@* Edit Variant Modal *@
+<AppModal IsOpen="_editingVariant is not null"
+          Title="Edit Variant"
+          Subtitle="@(_editingVariant?.HasOrderHistory == true ? "Protected by Order History" : "Update variant attributes and pricing")"
+          Size="AppModalSize.Small"
+          IsBusy="_isSavingVariantEdit"
+          OnClose="() => { if (!_isSavingVariantEdit) _editingVariant = null; }">
+    <ChildContent>
+        @if (_editingVariant is not null)
+        {
+            @if (_editingVariant.HasOrderHistory)
+            {
+                <div class="alert everyday-alert-info small mb-3">
+                    &#128274; This variant has order history. Color, size, and SKU cannot be changed to preserve historical order accuracy.
+                </div>
+            }
+
+            <EditForm Model="_editVariantForm" OnValidSubmit="SaveVariantEditAsync">
+                <DataAnnotationsValidator />
+
+                <div class="mb-3">
+                    <label class="form-label everyday-label">Color @(_editingVariant.HasOrderHistory ? "(Locked)" : string.Empty)</label>
+                    <InputSelect class="form-select everyday-input"
+                                 @bind-Value="_editVariantForm.ColorId"
+                                 disabled="@(_isSavingVariantEdit || _editingVariant.HasOrderHistory)">
+                        @foreach (var color in _colors)
+                        {
+                            <option value="@color.ColorId">@color.ColorName</option>
+                        }
+                    </InputSelect>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label everyday-label">Size @(_editingVariant.HasOrderHistory ? "(Locked)" : string.Empty)</label>
+                    <InputSelect class="form-select everyday-input"
+                                 @bind-Value="_editVariantForm.SizeId"
+                                 disabled="@(_isSavingVariantEdit || _editingVariant.HasOrderHistory)">
+                        @foreach (var size in _sizes)
+                        {
+                            <option value="@size.SizeId">@size.SizeName</option>
+                        }
+                    </InputSelect>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label everyday-label">SKU @(_editingVariant.HasOrderHistory ? "(Locked)" : string.Empty)</label>
+                    <InputText class="form-control everyday-input"
+                               @bind-Value="_editVariantForm.Sku"
+                               disabled="@(_isSavingVariantEdit || _editingVariant.HasOrderHistory)" />
+                    <ValidationMessage For="() => _editVariantForm.Sku" class="everyday-validation" />
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label everyday-label">Price (MMK)</label>
+                    <InputNumber class="form-control everyday-input"
+                                 @bind-Value="_editVariantForm.Price"
+                                 disabled="@_isSavingVariantEdit" />
+                    <ValidationMessage For="() => _editVariantForm.Price" class="everyday-validation" />
+                </div>
+
+                <div class="d-flex justify-content-end gap-2">
+                    <button type="button" class="btn everyday-btn-outline" disabled="@_isSavingVariantEdit" @onclick="() => _editingVariant = null">Cancel</button>
+                    <button type="submit" class="btn everyday-btn-accent" disabled="@_isSavingVariantEdit">
+                        @(_isSavingVariantEdit ? "Saving..." : "Save Changes")
+                    </button>
+                </div>
+            </EditForm>
+        }
+    </ChildContent>
+</AppModal>
+
+<StockAdjustmentModal IsOpen="_stockVariant is not null"
+                      VariantId="@(_stockVariant?.VariantId ?? 0)"
+                      ProductName="@(_detail?.Product.ProductName ?? string.Empty)"
+                      Sku="@(_stockVariant?.Sku ?? string.Empty)"
+                      ColorName="@(_stockVariant?.ColorName ?? string.Empty)"
+                      SizeName="@(_stockVariant?.SizeName ?? string.Empty)"
+                      CurrentStock="@(_stockVariant?.StockQuantity ?? 0)"
+                      ReservedStock="@(_stockVariant?.ReservedQuantity ?? 0)"
+                      OnClose="() => _stockVariant = null"
+                      OnAdjusted="HandleStockAdjustedAsync" />
+
+<AppConfirmModal IsOpen="_variantPendingDelete is not null"
+                 Title="Delete Variant"
+                 Subtitle="@(_variantPendingDelete?.Sku)"
+                 Message="This variant has no order history or active cart references. Delete it permanently?"
+                 ConfirmText="Delete Variant"
+                 IsDanger="true"
+                 IsBusy="_isDeletingVariant"
+                 OnConfirm="ConfirmDeleteVariantAsync"
+                 OnCancel="() => _variantPendingDelete = null" />
+
+<AppConfirmModal IsOpen="_archiveAction != ArchiveAction.None"
+                 Title="@(_archiveAction == ArchiveAction.Archive ? "Archive Product" : "Restore Product")"
+                 Subtitle="@($"{_detail?.Product.ProductName} ({_detail?.Product.ProductCode})")"
+                 Message="@(_archiveAction == ArchiveAction.Archive ? "Archived products cannot be purchased by customers, while existing order history remains unchanged." : "Restore this product to make it active in the catalog again.")"
+                 ConfirmText="@(_archiveAction == ArchiveAction.Archive ? "Archive" : "Restore")"
+                 IsBusy="_isProcessingArchive"
+                 OnConfirm="ConfirmArchiveActionAsync"
+                 OnCancel="() => _archiveAction = ArchiveAction.None" />
+
+@code {
+    private const string TabOverview = "overview";
+    private const string TabVariants = "variants";
+    private const string TabInventory = "inventory";
+    private const string TabOrders = "orders";
+
+    private enum ArchiveAction { None = 0, Archive = 1, Restore = 2 }
+
+    [Parameter]
+    public int ProductId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "tab")]
+    public string? RequestedTab { get; set; }
+
+    private GetProductDetailResponseModel? _detail;
+    private IReadOnlyList<StockMovementItemModel> _productMovements = Array.Empty<StockMovementItemModel>();
+    private IReadOnlyList<ColorResponseModel> _colors = Array.Empty<ColorResponseModel>();
+    private IReadOnlyList<SizeResponseModel> _sizes = Array.Empty<SizeResponseModel>();
+
+    private string _activeTab = TabOverview;
+    private bool _isLoading = true;
+    private bool _canEdit;
+    private bool _canInventoryEdit;
+
+    private bool _isAddVariantsOpen;
+    private bool _isSavingVariants;
+    private HashSet<int> _addColorIds = new();
+    private HashSet<int> _addSizeIds = new();
+    private readonly List<DraftVariant> _newVariantDrafts = new();
+
+    private ProductVariantDetailModel? _editingVariant;
+    private EditVariantForm _editVariantForm = new();
+    private bool _isSavingVariantEdit;
+
+    private ProductVariantDetailModel? _stockVariant;
+    private ProductVariantDetailModel? _variantPendingDelete;
+    private bool _isDeletingVariant;
+
+    private ArchiveAction _archiveAction;
+    private bool _isProcessingArchive;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        _canEdit = authState.User.HasPermission("PRODUCT_EDIT");
+        _canInventoryEdit = authState.User.HasPermission("INVENTORY_EDIT");
+
+        if (!string.IsNullOrWhiteSpace(RequestedTab))
+        {
+            _activeTab = RequestedTab.ToLowerInvariant() switch
+            {
+                TabVariants => TabVariants,
+                TabInventory => TabInventory,
+                TabOrders => TabOrders,
+                _ => TabOverview
+            };
+        }
+
+        await LoadDetailAsync();
+    }
+
+    private async Task LoadDetailAsync()
+    {
+        _isLoading = true;
+        var detailResult = await ApiServices.GetProductDetailAsync(ProductId);
+        if (detailResult.IsSuccess && detailResult.Data is not null)
+        {
+            _detail = detailResult.Data;
+            if (_activeTab == TabInventory)
+            {
+                await LoadMovementsAsync();
+            }
+        }
+        else
+        {
+            Notifications.ShowError(detailResult.Message);
+        }
+
+        _isLoading = false;
+    }
+
+    private async Task SelectTab(string tab)
+    {
+        _activeTab = tab;
+        if (tab == TabInventory)
+        {
+            await LoadMovementsAsync();
+        }
+    }
+
+    private async Task LoadMovementsAsync()
+    {
+        var moveResult = await ApiServices.GetStockMovementsAsync(new GetStockMovementsPagedListRequestModel
+        {
+            ProductId = ProductId,
+            PageNo = 1,
+            PageSize = 20
+        });
+        if (moveResult.IsSuccess && moveResult.Data is not null)
+        {
+            _productMovements = moveResult.Data.Items;
+        }
+    }
+
+    private async Task EnsureColorsAndSizesAsync()
+    {
+        if (_colors.Count == 0)
+        {
+            var cRes = await ApiServices.GetColorsAsync();
+            if (cRes.IsSuccess && cRes.Data is not null) _colors = cRes.Data.Colors;
+        }
+
+        if (_sizes.Count == 0)
+        {
+            var sRes = await ApiServices.GetSizesAsync();
+            if (sRes.IsSuccess && sRes.Data is not null) _sizes = sRes.Data.Sizes;
+        }
+    }
+
+    private async Task OpenAddVariantsModalAsync()
+    {
+        _addColorIds.Clear();
+        _addSizeIds.Clear();
+        _newVariantDrafts.Clear();
+        _isAddVariantsOpen = true;
+        await EnsureColorsAndSizesAsync();
+    }
+
+    private void GenerateNewVariantDrafts()
+    {
+        if (_detail is null) return;
+
+        var existingCombos = _detail.Variants.Select(v => (v.ColorId, v.SizeId)).ToHashSet();
+        var draftCombos = _newVariantDrafts.Select(v => (v.ColorId, v.SizeId)).ToHashSet();
+        var baseCode = string.IsNullOrWhiteSpace(_detail.Product.ProductCode) ? "EVD" : _detail.Product.ProductCode;
+        var skippedExisting = 0;
+
+        foreach (var color in _colors.Where(c => _addColorIds.Contains(c.ColorId)))
+        {
+            foreach (var size in _sizes.Where(s => _addSizeIds.Contains(s.SizeId)))
+            {
+                if (existingCombos.Contains((color.ColorId, size.SizeId)))
+                {
+                    skippedExisting++;
+                    continue;
+                }
+
+                if (!draftCombos.Add((color.ColorId, size.SizeId)))
+                {
+                    continue;
+                }
+
+                var token = new string(color.ColorName.Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();
+                if (token.Length > 4) token = token[..4];
+
+                _newVariantDrafts.Add(new DraftVariant
+                {
+                    ColorId = color.ColorId,
+                    ColorName = color.ColorName,
+                    SizeId = size.SizeId,
+                    SizeName = size.SizeName,
+                    Sku = $"{baseCode}-{token}-{size.SizeName.ToUpperInvariant()}",
+                    Price = _detail.Product.BasePrice,
+                    StockQuantity = 0
+                });
+            }
+        }
+
+        if (skippedExisting > 0)
+        {
+            Notifications.ShowInfo($"Skipped {skippedExisting} combination(s) that already exist on this product.");
+        }
+    }
+
+    private async Task SaveNewVariantsAsync()
+    {
+        _isSavingVariants = true;
+        var result = await ApiServices.BulkCreateVariantsAsync(new BulkCreateProductVariantsRequestModel
+        {
+            ProductId = ProductId,
+            Variants = _newVariantDrafts.Select(d => new CreateProductVariantRequestModel
+            {
+                ProductId = ProductId,
+                ColorId = d.ColorId,
+                SizeId = d.SizeId,
+                Sku = d.Sku.Trim().ToUpperInvariant(),
+                Price = d.Price,
+                StockQuantity = d.StockQuantity
+            }).ToList()
+        });
+        _isSavingVariants = false;
+
+        if (result.IsSuccess)
+        {
+            _isAddVariantsOpen = false;
+            Notifications.ShowSuccess(result.Message);
+            await LoadDetailAsync();
+        }
+        else
+        {
+            Notifications.ShowError(result.Message);
+        }
+    }
+
+    private async Task OpenEditVariantModalAsync(ProductVariantDetailModel variant)
+    {
+        await EnsureColorsAndSizesAsync();
+        _editingVariant = variant;
+        _editVariantForm = new EditVariantForm
+        {
+            ColorId = variant.ColorId,
+            SizeId = variant.SizeId,
+            Sku = variant.Sku,
+            Price = variant.Price
+        };
+    }
+
+    private async Task SaveVariantEditAsync()
+    {
+        if (_editingVariant is null) return;
+
+        _isSavingVariantEdit = true;
+        var result = await ApiServices.UpdateVariantAsync(new UpdateProductVariantRequestModel
+        {
+            VariantId = _editingVariant.VariantId,
+            ProductId = ProductId,
+            ColorId = _editVariantForm.ColorId,
+            SizeId = _editVariantForm.SizeId,
+            Sku = _editVariantForm.Sku.Trim().ToUpperInvariant(),
+            Price = _editVariantForm.Price,
+            StockQuantity = _editingVariant.StockQuantity
+        });
+        _isSavingVariantEdit = false;
+
+        if (result.IsSuccess)
+        {
+            _editingVariant = null;
+            Notifications.ShowSuccess(result.Message);
+            await LoadDetailAsync();
+        }
+        else
+        {
+            Notifications.ShowError(result.Message);
+        }
+    }
+
+    private void OpenAdjustStock(ProductVariantDetailModel variant) => _stockVariant = variant;
+
+    private async Task HandleStockAdjustedAsync(AdjustStockResponseModel _)
+    {
+        _stockVariant = null;
+        await LoadDetailAsync();
+    }
+
+    private async Task ConfirmDeleteVariantAsync()
+    {
+        if (_variantPendingDelete is null) return;
+
+        _isDeletingVariant = true;
+        var result = await ApiServices.DeleteVariantAsync(new DeleteProductVariantRequestModel
+        {
+            VariantId = _variantPendingDelete.VariantId
+        });
+        _isDeletingVariant = false;
+
+        if (result.IsSuccess)
+        {
+            _variantPendingDelete = null;
+            Notifications.ShowSuccess(result.Message);
+            await LoadDetailAsync();
+        }
+        else
+        {
+            Notifications.ShowError(result.Message);
+        }
+    }
+
+    private async Task ConfirmArchiveActionAsync()
+    {
+        if (_archiveAction == ArchiveAction.None) return;
+
+        _isProcessingArchive = true;
+        var result = _archiveAction == ArchiveAction.Archive
+            ? await ApiServices.ArchiveProductAsync(new ArchiveProductRequestModel { ProductId = ProductId })
+            : await ApiServices.RestoreProductAsync(new RestoreProductRequestModel { ProductId = ProductId });
+        _isProcessingArchive = false;
+
+        if (result.IsSuccess)
+        {
+            _archiveAction = ArchiveAction.None;
+            Notifications.ShowSuccess(result.Message);
+            await LoadDetailAsync();
+        }
+        else
+        {
+            Notifications.ShowError(result.Message);
+        }
+    }
+
+    private sealed class DraftVariant
+    {
+        public int ColorId { get; set; }
+        public string ColorName { get; set; } = string.Empty;
+        public int SizeId { get; set; }
+        public string SizeName { get; set; } = string.Empty;
+        public string Sku { get; set; } = string.Empty;
+        public decimal Price { get; set; }
+        public int StockQuantity { get; set; }
+    }
+
+    private sealed class EditVariantForm
+    {
+        public int ColorId { get; set; }
+        public int SizeId { get; set; }
+
+        [Required(ErrorMessage = "SKU is required.")]
+        [RegularExpression(@"^[A-Za-z0-9._-]+$", ErrorMessage = "Use English letters, numbers, '.', '_', or '-' without spaces.")]
+        public string Sku { get; set; } = string.Empty;
+
+        [Range(0, double.MaxValue, ErrorMessage = "Price cannot be negative.")]
+        public decimal Price { get; set; }
+    }
+}

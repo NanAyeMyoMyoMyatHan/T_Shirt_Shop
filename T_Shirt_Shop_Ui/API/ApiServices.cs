@@ -2,6 +2,13 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using T_Shirt_Shop_Model.Features.Auth;
+using T_Shirt_Shop_Model.Features.Colors;
+using T_Shirt_Shop_Model.Features.Inventory;
+using T_Shirt_Shop_Model.Features.Permissions;
+using T_Shirt_Shop_Model.Features.ProductImages;
+using T_Shirt_Shop_Model.Features.Products;
+using T_Shirt_Shop_Model.Features.ProductVariants;
+using T_Shirt_Shop_Model.Features.Sizes;
 using T_Shirt_Shop_Model.Features.Users;
 using T_Shirt_Shop_Shared;
 using T_Shirt_Shop_Ui.Services;
@@ -27,6 +34,27 @@ public sealed class ApiServices
         _sessionStore = sessionStore;
         _sessionAccessor = sessionAccessor;
         _logger = logger;
+    }
+
+    public string ResolveAssetUrl(string? relativeOrAbsoluteUrl)
+    {
+        if (string.IsNullOrWhiteSpace(relativeOrAbsoluteUrl))
+        {
+            return string.Empty;
+        }
+
+        if (Uri.TryCreate(relativeOrAbsoluteUrl, UriKind.Absolute, out _))
+        {
+            return relativeOrAbsoluteUrl;
+        }
+
+        var client = _httpClientFactory.CreateClient(ApiClientName);
+        if (client.BaseAddress is null)
+        {
+            return relativeOrAbsoluteUrl;
+        }
+
+        return new Uri(client.BaseAddress, relativeOrAbsoluteUrl.TrimStart('/')).ToString();
     }
 
     public Task<Result<LoginResponseModel>> LoginAsync(
@@ -114,6 +142,19 @@ public sealed class ApiServices
             cancellationToken);
     }
 
+    public Task<Result<GetUserResponseModel>> GetUserAsync(
+        GetUserRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        return SendAsync<object, GetUserResponseModel>(
+            HttpMethod.Get,
+            $"api/admin/users/detail?userId={request.UserId}",
+            body: null,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
     public Task<Result<CreateUserResponseModel>> CreateUserAsync(
         CreateUserRequestModel request,
         CancellationToken cancellationToken = default)
@@ -127,12 +168,369 @@ public sealed class ApiServices
             cancellationToken);
     }
 
+    public Task<Result<UpdateUserResponseModel>> UpdateUserAsync(
+        UpdateUserRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        return SendAsync<UpdateUserRequestModel, UpdateUserResponseModel>(
+            HttpMethod.Put,
+            "api/admin/users",
+            request,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    public Task<Result<DeleteUserResponseModel>> DeleteUserAsync(
+        DeleteUserRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        return SendAsync<DeleteUserRequestModel, DeleteUserResponseModel>(
+            HttpMethod.Post,
+            "api/admin/users/delete",
+            request,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
     public Task<Result<GetRolesResponseModel>> GetRolesAsync(
         CancellationToken cancellationToken = default)
     {
         return SendAsync<object, GetRolesResponseModel>(
             HttpMethod.Get,
             "api/admin/users/roles",
+            body: null,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    public Task<Result<GetRolePermissionsResponseModel>> GetRolePermissionsAsync(
+        GetRolePermissionsRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        var query = request.RoleId > 0 ? $"?roleId={request.RoleId}" : string.Empty;
+        return SendAsync<object, GetRolePermissionsResponseModel>(
+            HttpMethod.Get,
+            $"api/admin/permissions/role-matrix{query}",
+            body: null,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    public Task<Result<UpdateRolePermissionsResponseModel>> UpdateRolePermissionsAsync(
+        UpdateRolePermissionsRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        return SendAsync<UpdateRolePermissionsRequestModel, UpdateRolePermissionsResponseModel>(
+            HttpMethod.Put,
+            "api/admin/permissions/role-matrix",
+            request,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    // Products
+    public Task<Result<GetProductListSummaryResponseModel>> GetProductSummaryAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return SendAsync<object, GetProductListSummaryResponseModel>(
+            HttpMethod.Get,
+            "api/admin/products/summary",
+            body: null,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    public Task<Result<GetProductsPagedListResponseModel>> GetProductsPagedListAsync(
+        GetProductsPagedListRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        var query = $"?pageNo={request.PageNo}&pageSize={request.PageSize}"
+                    + $"&statusFilter={Uri.EscapeDataString(request.StatusFilter ?? ProductStatusFilters.All)}"
+                    + (string.IsNullOrWhiteSpace(request.SearchTerm)
+                        ? string.Empty
+                        : $"&searchTerm={Uri.EscapeDataString(request.SearchTerm.Trim())}");
+
+        return SendAsync<object, GetProductsPagedListResponseModel>(
+            HttpMethod.Get,
+            $"api/admin/products{query}",
+            body: null,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    public Task<Result<GetProductDetailResponseModel>> GetProductDetailAsync(
+        int productId,
+        CancellationToken cancellationToken = default)
+    {
+        return SendAsync<object, GetProductDetailResponseModel>(
+            HttpMethod.Get,
+            $"api/admin/products/detail?productId={productId}",
+            body: null,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    public Task<Result<CheckProductNameWarningResponseModel>> CheckSimilarProductNameAsync(
+        string productName,
+        int? excludeProductId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var query = $"?productName={Uri.EscapeDataString(productName)}"
+                    + (excludeProductId.HasValue ? $"&excludeProductId={excludeProductId.Value}" : string.Empty);
+
+        return SendAsync<object, CheckProductNameWarningResponseModel>(
+            HttpMethod.Get,
+            $"api/admin/products/check-similar{query}",
+            body: null,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    public Task<Result<CreateProductResponseModel>> CreateProductAsync(
+        CreateProductRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        return SendAsync<CreateProductRequestModel, CreateProductResponseModel>(
+            HttpMethod.Post,
+            "api/admin/products",
+            request,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    public Task<Result<UpdateProductResponseModel>> UpdateProductAsync(
+        UpdateProductRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        return SendAsync<UpdateProductRequestModel, UpdateProductResponseModel>(
+            HttpMethod.Put,
+            "api/admin/products",
+            request,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    public Task<Result<ArchiveProductResponseModel>> ArchiveProductAsync(
+        ArchiveProductRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        return SendAsync<ArchiveProductRequestModel, ArchiveProductResponseModel>(
+            HttpMethod.Post,
+            "api/admin/products/archive",
+            request,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    public Task<Result<ArchiveProductResponseModel>> RestoreProductAsync(
+        RestoreProductRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        return SendAsync<RestoreProductRequestModel, ArchiveProductResponseModel>(
+            HttpMethod.Post,
+            "api/admin/products/restore",
+            request,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    public Task<Result<DeleteProductResponseModel>> DeleteProductAsync(
+        DeleteProductRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        return SendAsync<DeleteProductRequestModel, DeleteProductResponseModel>(
+            HttpMethod.Post,
+            "api/admin/products/delete",
+            request,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    public async Task<Result<UploadProductImageResponseModel>> UploadProductImageAsync(
+        Stream fileStream,
+        string fileName,
+        string contentType,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var sessionId = _sessionAccessor.SessionId;
+            var session = _sessionStore.GetSession(sessionId);
+            if (session is null || string.IsNullOrWhiteSpace(session.AccessToken))
+            {
+                return Result<UploadProductImageResponseModel>.UnauthorizedError("Your session has expired. Please sign in again.");
+            }
+
+            var client = _httpClientFactory.CreateClient(ApiClientName);
+            using var formContent = new MultipartFormDataContent();
+            using var streamContent = new StreamContent(fileStream);
+            streamContent.Headers.ContentType = new MediaTypeHeaderValue(string.IsNullOrWhiteSpace(contentType) ? "application/octet-stream" : contentType);
+            formContent.Add(streamContent, "file", fileName);
+
+            using var message = new HttpRequestMessage(HttpMethod.Post, "api/admin/products/upload-image");
+            message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.AccessToken);
+            message.Content = formContent;
+
+            using var response = await client.SendAsync(message, cancellationToken);
+            return await ParseResponseAsync<UploadProductImageResponseModel>(response, sessionId, true, cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "[T_Shirt_Shop_Ui] UploadProductImageAsync => Failed uploading image.");
+            return Result<UploadProductImageResponseModel>.SystemError("Failed to upload image. Please try again.");
+        }
+    }
+
+    // Colors & Sizes
+    public Task<Result<GetColorsResponseModel>> GetColorsAsync(CancellationToken cancellationToken = default)
+    {
+        return SendAsync<object, GetColorsResponseModel>(
+            HttpMethod.Get,
+            "api/admin/colors",
+            body: null,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    public Task<Result<CreateColorResponseModel>> CreateColorAsync(
+        CreateColorRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        return SendAsync<CreateColorRequestModel, CreateColorResponseModel>(
+            HttpMethod.Post,
+            "api/admin/colors",
+            request,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    public Task<Result<GetSizesResponseModel>> GetSizesAsync(CancellationToken cancellationToken = default)
+    {
+        return SendAsync<object, GetSizesResponseModel>(
+            HttpMethod.Get,
+            "api/admin/sizes",
+            body: null,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    // Variants
+    public Task<Result<GetProductVariantsResponseModel>> GetVariantsByProductAsync(
+        int productId,
+        CancellationToken cancellationToken = default)
+    {
+        return SendAsync<object, GetProductVariantsResponseModel>(
+            HttpMethod.Get,
+            $"api/admin/variants?productId={productId}",
+            body: null,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    public Task<Result<BulkCreateProductVariantsResponseModel>> BulkCreateVariantsAsync(
+        BulkCreateProductVariantsRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        return SendAsync<BulkCreateProductVariantsRequestModel, BulkCreateProductVariantsResponseModel>(
+            HttpMethod.Post,
+            "api/admin/variants/bulk",
+            request,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    public Task<Result<UpdateProductVariantResponseModel>> UpdateVariantAsync(
+        UpdateProductVariantRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        return SendAsync<UpdateProductVariantRequestModel, UpdateProductVariantResponseModel>(
+            HttpMethod.Put,
+            "api/admin/variants",
+            request,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    public Task<Result<DeleteProductVariantResponseModel>> DeleteVariantAsync(
+        DeleteProductVariantRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        return SendAsync<DeleteProductVariantRequestModel, DeleteProductVariantResponseModel>(
+            HttpMethod.Post,
+            "api/admin/variants/delete",
+            request,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    // Inventory
+    public Task<Result<GetInventoryPagedListResponseModel>> GetInventoryPagedListAsync(
+        GetInventoryPagedListRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        var query = $"?pageNo={request.PageNo}&pageSize={request.PageSize}"
+                    + $"&stockFilter={Uri.EscapeDataString(request.StockFilter ?? StockStatusFilters.All)}"
+                    + (string.IsNullOrWhiteSpace(request.SearchTerm)
+                        ? string.Empty
+                        : $"&searchTerm={Uri.EscapeDataString(request.SearchTerm.Trim())}");
+
+        return SendAsync<object, GetInventoryPagedListResponseModel>(
+            HttpMethod.Get,
+            $"api/admin/inventory{query}",
+            body: null,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    public Task<Result<AdjustStockResponseModel>> AdjustStockAsync(
+        AdjustStockRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        return SendAsync<AdjustStockRequestModel, AdjustStockResponseModel>(
+            HttpMethod.Post,
+            "api/admin/inventory/adjust",
+            request,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    public Task<Result<GetStockMovementsPagedListResponseModel>> GetStockMovementsAsync(
+        GetStockMovementsPagedListRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        var query = $"?pageNo={request.PageNo}&pageSize={request.PageSize}"
+                    + (request.ProductId.HasValue ? $"&productId={request.ProductId.Value}" : string.Empty)
+                    + (request.VariantId.HasValue ? $"&variantId={request.VariantId.Value}" : string.Empty)
+                    + (string.IsNullOrWhiteSpace(request.MovementType)
+                        ? string.Empty
+                        : $"&movementType={Uri.EscapeDataString(request.MovementType.Trim())}");
+
+        return SendAsync<object, GetStockMovementsPagedListResponseModel>(
+            HttpMethod.Get,
+            $"api/admin/inventory/movements{query}",
             body: null,
             requiresAuth: true,
             explicitSessionId: null,

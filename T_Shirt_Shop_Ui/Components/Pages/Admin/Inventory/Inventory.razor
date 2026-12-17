@@ -1,0 +1,268 @@
+@page "/admin/inventory"
+@attribute [Authorize]
+@inject ApiServices ApiServices
+@inject AuthenticationStateProvider AuthStateProvider
+@inject UiNotificationService Notifications
+
+<PageTitle>Inventory - EVERYDAY</PageTitle>
+
+<PermissionGate PermissionCode="INVENTORY_VIEW">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+        <div>
+            <h1 class="h3 fw-semibold mb-1">Inventory</h1>
+            <p class="text-muted mb-0">Monitor physical, reserved, and available stock per variant.</p>
+        </div>
+        <a class="btn everyday-btn-outline" href="/admin/inventory/history">View Stock History</a>
+    </div>
+
+    <div class="everyday-card p-4">
+        <div class="row g-2 mb-3 align-items-center">
+            <div class="col-12 col-md-7">
+                <input class="form-control everyday-input"
+                       placeholder="Search by product name, code, or SKU..."
+                       @bind="_searchTerm"
+                       @bind:event="oninput"
+                       @onkeydown="HandleSearchKeyDownAsync" />
+            </div>
+            <div class="col-12 col-md-5 d-flex gap-2">
+                <button type="button"
+                        class="btn btn-primary flex-grow-1"
+                        disabled="@_isLoading"
+                        @onclick="SearchAsync">
+                    Search
+                </button>
+                @if (!string.IsNullOrWhiteSpace(_searchTerm))
+                {
+                    <button type="button"
+                            class="btn everyday-btn-outline"
+                            disabled="@_isLoading"
+                            @onclick="ClearSearchAsync">
+                        Clear
+                    </button>
+                }
+            </div>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2 mb-3 pb-2 border-bottom">
+            @foreach (var filter in StockFilters)
+            {
+                <button type="button"
+                        class="btn btn-sm @(_stockFilter == filter.Value ? "btn-primary" : "everyday-btn-outline")"
+                        disabled="@_isLoading"
+                        @onclick="() => SelectFilterAsync(filter.Value)">
+                    @filter.Label
+                </button>
+            }
+        </div>
+
+        @if (_isLoading)
+        {
+            <div class="py-4 text-muted">Loading inventory...</div>
+        }
+        else if (_items.Count == 0)
+        {
+            <div class="py-4 text-center text-muted">No inventory variants match your search.</div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Product</th>
+                            <th>SKU</th>
+                            <th>Color</th>
+                            <th>Size</th>
+                            <th>Physical</th>
+                            <th>Reserved</th>
+                            <th>Available</th>
+                            <th>Status</th>
+                            <th>Last Updated</th>
+                            @if (_canEditInventory)
+                            {
+                                <th class="text-end">Action</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in _items)
+                        {
+                            <tr @key="item.VariantId">
+                                <td>
+                                    <div class="d-flex align-items-center gap-2">
+                                        @if (!string.IsNullOrWhiteSpace(item.PrimaryImageUrl))
+                                        {
+                                            <img src="@ApiServices.ResolveAssetUrl(item.PrimaryImageUrl)"
+                                                 alt="@item.ProductName"
+                                                 class="everyday-product-thumb" />
+                                        }
+                                        else
+                                        {
+                                            <span class="everyday-product-thumb-placeholder">TEE</span>
+                                        }
+                                        <div>
+                                            <a class="fw-semibold text-decoration-none"
+                                               style="color: var(--color-primary);"
+                                               href="@($"/admin/products/{item.ProductId}?tab=inventory")">
+                                                @item.ProductName
+                                            </a>
+                                            <div class="small text-muted">@(item.ProductCode ?? "-")</div>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td><code>@item.Sku</code></td>
+                                <td>
+                                    <span class="everyday-color-swatch me-1" style="background-color: @(item.ColorCode ?? "#292A26");"></span>
+                                    @item.ColorName
+                                </td>
+                                <td><strong>@item.SizeName</strong></td>
+                                <td>@item.StockQuantity</td>
+                                <td>@item.ReservedQuantity</td>
+                                <td><strong>@item.AvailableQuantity</strong></td>
+                                <td><StockStatusBadge AvailableQuantity="item.AvailableQuantity" LowStockThreshold="_lowStockThreshold" /></td>
+                                <td>@item.LastUpdated.ToString("yyyy-MM-dd HH:mm")</td>
+                                @if (_canEditInventory)
+                                {
+                                    <td class="text-end">
+                                        <button type="button"
+                                                class="btn btn-sm everyday-btn-accent"
+                                                @onclick="() => _adjustingItem = item">
+                                            Adjust Stock
+                                        </button>
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+        <PaginationBar PageNo="_pageNo"
+                       PageSize="_pageSize"
+                       TotalCount="_totalCount"
+                       IsDisabled="_isLoading"
+                       OnPageChanged="HandlePageChangedAsync"
+                       OnPageSizeChanged="HandlePageSizeChangedAsync" />
+    </div>
+</PermissionGate>
+
+<StockAdjustmentModal IsOpen="_adjustingItem is not null"
+                      VariantId="@(_adjustingItem?.VariantId ?? 0)"
+                      ProductName="@(_adjustingItem?.ProductName ?? string.Empty)"
+                      Sku="@(_adjustingItem?.Sku ?? string.Empty)"
+                      ColorName="@(_adjustingItem?.ColorName ?? string.Empty)"
+                      SizeName="@(_adjustingItem?.SizeName ?? string.Empty)"
+                      CurrentStock="@(_adjustingItem?.StockQuantity ?? 0)"
+                      ReservedStock="@(_adjustingItem?.ReservedQuantity ?? 0)"
+                      OnClose="() => _adjustingItem = null"
+                      OnAdjusted="HandleAdjustedAsync" />
+
+@code {
+    private static readonly (string Value, string Label)[] StockFilters =
+    {
+        (StockStatusFilters.All, "All"),
+        (StockStatusFilters.InStock, "In Stock"),
+        (StockStatusFilters.LowStock, "Low Stock"),
+        (StockStatusFilters.OutOfStock, "Out of Stock")
+    };
+
+    private IReadOnlyList<InventoryItemModel> _items = Array.Empty<InventoryItemModel>();
+    private string _searchTerm = string.Empty;
+    private string _stockFilter = StockStatusFilters.All;
+    private int _pageNo = DevCode.DefaultPageNo;
+    private int _pageSize = DevCode.DefaultPageSize;
+    private int _totalCount;
+    private int _lowStockThreshold = 5;
+
+    private bool _isLoading = true;
+    private bool _canEditInventory;
+    private InventoryItemModel? _adjustingItem;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        if (!authState.User.HasPermission("INVENTORY_VIEW"))
+        {
+            _isLoading = false;
+            return;
+        }
+
+        _canEditInventory = authState.User.HasPermission("INVENTORY_EDIT");
+        await LoadInventoryAsync();
+    }
+
+    private async Task LoadInventoryAsync()
+    {
+        _isLoading = true;
+        var result = await ApiServices.GetInventoryPagedListAsync(new GetInventoryPagedListRequestModel
+        {
+            PageNo = _pageNo,
+            PageSize = _pageSize,
+            SearchTerm = _searchTerm,
+            StockFilter = _stockFilter
+        });
+
+        if (result.IsSuccess && result.Data is not null)
+        {
+            _items = result.Data.Items;
+            _totalCount = result.Data.TotalCount;
+            _pageNo = result.Data.PageNo;
+            _pageSize = result.Data.PageSize;
+            _lowStockThreshold = result.Data.LowStockThreshold;
+        }
+        else
+        {
+            Notifications.ShowError(result.Message);
+        }
+
+        _isLoading = false;
+    }
+
+    private async Task SearchAsync()
+    {
+        _pageNo = DevCode.DefaultPageNo;
+        await LoadInventoryAsync();
+    }
+
+    private async Task ClearSearchAsync()
+    {
+        _searchTerm = string.Empty;
+        _pageNo = DevCode.DefaultPageNo;
+        await LoadInventoryAsync();
+    }
+
+    private async Task HandleSearchKeyDownAsync(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+        {
+            await SearchAsync();
+        }
+    }
+
+    private async Task SelectFilterAsync(string filter)
+    {
+        _stockFilter = filter;
+        _pageNo = DevCode.DefaultPageNo;
+        await LoadInventoryAsync();
+    }
+
+    private async Task HandlePageChangedAsync(int targetPage)
+    {
+        _pageNo = targetPage;
+        await LoadInventoryAsync();
+    }
+
+    private async Task HandlePageSizeChangedAsync(int newSize)
+    {
+        _pageSize = newSize;
+        _pageNo = DevCode.DefaultPageNo;
+        await LoadInventoryAsync();
+    }
+
+    private async Task HandleAdjustedAsync(AdjustStockResponseModel _)
+    {
+        _adjustingItem = null;
+        await LoadInventoryAsync();
+    }
+}

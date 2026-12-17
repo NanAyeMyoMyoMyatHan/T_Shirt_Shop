@@ -1,0 +1,22 @@
+@namespace T_Shirt_Shop_Ui.Components.Shared
+
+@if (AvailableQuantity <= 0)
+{
+    <span class="everyday-status-badge everyday-status-out">Out of Stock</span>
+}
+else if (AvailableQuantity <= LowStockThreshold)
+{
+    <span class="everyday-status-badge everyday-status-low">Low Stock</span>
+}
+else
+{
+    <span class="everyday-status-badge everyday-status-active">In Stock</span>
+}
+
+@code {
+    [Parameter]
+    public int AvailableQuantity { get; set; }
+
+    [Parameter]
+    public int LowStockThreshold { get; set; } = 5;
+}

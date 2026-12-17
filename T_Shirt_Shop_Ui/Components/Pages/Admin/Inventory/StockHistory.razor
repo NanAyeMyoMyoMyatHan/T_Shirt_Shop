@@ -1,0 +1,171 @@
+@page "/admin/inventory/history"
+@attribute [Authorize]
+@inject ApiServices ApiServices
+@inject AuthenticationStateProvider AuthStateProvider
+@inject UiNotificationService Notifications
+
+<PageTitle>Stock History - EVERYDAY</PageTitle>
+
+<PermissionGate PermissionCode="INVENTORY_VIEW">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+        <div>
+            <h1 class="h3 fw-semibold mb-1">Stock Movement History</h1>
+            <p class="text-muted mb-0">Audit trail of all manual adjustments, initial stock, and order movements.</p>
+        </div>
+        <a class="btn everyday-btn-outline" href="/admin/inventory">Back to Inventory</a>
+    </div>
+
+    <div class="everyday-card p-4">
+        <div class="d-flex flex-wrap gap-2 mb-3 pb-2 border-bottom">
+            @foreach (var type in MovementFilterOptions)
+            {
+                <button type="button"
+                        class="btn btn-sm @(_movementFilter == type.Value ? "btn-primary" : "everyday-btn-outline")"
+                        disabled="@_isLoading"
+                        @onclick="() => SelectTypeAsync(type.Value)">
+                    @type.Label
+                </button>
+            }
+        </div>
+
+        @if (_isLoading)
+        {
+            <div class="py-4 text-muted">Loading stock history...</div>
+        }
+        else if (_items.Count == 0)
+        {
+            <div class="py-4 text-center text-muted">No stock movements recorded yet.</div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Product</th>
+                            <th>SKU</th>
+                            <th>Movement Type</th>
+                            <th>Prev</th>
+                            <th>Change</th>
+                            <th>New</th>
+                            <th>Reason</th>
+                            <th>Order #</th>
+                            <th>Performed By</th>
+                            <th>Timestamp</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in _items)
+                        {
+                            <tr @key="item.StockMovementId">
+                                <td>
+                                    <a class="fw-semibold text-decoration-none"
+                                       style="color: var(--color-primary);"
+                                       href="@($"/admin/products/{item.ProductId}?tab=inventory")">
+                                        @item.ProductName
+                                    </a>
+                                </td>
+                                <td><code>@item.Sku</code></td>
+                                <td><span class="everyday-perm-chip">@item.MovementType</span></td>
+                                <td>@item.PreviousQuantity</td>
+                                <td class="@(item.QuantityChanged >= 0 ? "text-success fw-semibold" : "text-danger fw-semibold")">
+                                    @(item.QuantityChanged >= 0 ? $"+{item.QuantityChanged}" : item.QuantityChanged.ToString())
+                                </td>
+                                <td><strong>@item.NewQuantity</strong></td>
+                                <td>@item.Reason</td>
+                                <td>@(string.IsNullOrWhiteSpace(item.OrderNumber) ? "-" : item.OrderNumber)</td>
+                                <td>@(string.IsNullOrWhiteSpace(item.PerformedByName) ? "System" : item.PerformedByName)</td>
+                                <td>@item.CreatedAt.ToString("yyyy-MM-dd HH:mm")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+        <PaginationBar PageNo="_pageNo"
+                       PageSize="_pageSize"
+                       TotalCount="_totalCount"
+                       IsDisabled="_isLoading"
+                       OnPageChanged="HandlePageChangedAsync"
+                       OnPageSizeChanged="HandlePageSizeChangedAsync" />
+    </div>
+</PermissionGate>
+
+@code {
+    private static readonly (string Value, string Label)[] MovementFilterOptions =
+    {
+        ("", "All Movements"),
+        (StockMovementTypes.InitialStock, "Initial Stock"),
+        (StockMovementTypes.ManualStockIn, "Manual Stock In"),
+        (StockMovementTypes.ManualStockOut, "Manual Stock Out"),
+        (StockMovementTypes.StockCorrection, "Stock Correction"),
+        (StockMovementTypes.DamagedItems, "Damaged Items"),
+        (StockMovementTypes.CustomerOrder, "Customer Order"),
+        (StockMovementTypes.OrderCancellationRestock, "Order Restock")
+    };
+
+    private IReadOnlyList<StockMovementItemModel> _items = Array.Empty<StockMovementItemModel>();
+    private string _movementFilter = string.Empty;
+    private int _pageNo = DevCode.DefaultPageNo;
+    private int _pageSize = DevCode.DefaultPageSize;
+    private int _totalCount;
+    private bool _isLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        if (!authState.User.HasPermission("INVENTORY_VIEW"))
+        {
+            _isLoading = false;
+            return;
+        }
+
+        await LoadHistoryAsync();
+    }
+
+    private async Task LoadHistoryAsync()
+    {
+        _isLoading = true;
+        var result = await ApiServices.GetStockMovementsAsync(new GetStockMovementsPagedListRequestModel
+        {
+            MovementType = string.IsNullOrWhiteSpace(_movementFilter) ? null : _movementFilter,
+            PageNo = _pageNo,
+            PageSize = _pageSize
+        });
+
+        if (result.IsSuccess && result.Data is not null)
+        {
+            _items = result.Data.Items;
+            _totalCount = result.Data.TotalCount;
+            _pageNo = result.Data.PageNo;
+            _pageSize = result.Data.PageSize;
+        }
+        else
+        {
+            Notifications.ShowError(result.Message);
+        }
+
+        _isLoading = false;
+    }
+
+    private async Task SelectTypeAsync(string movementType)
+    {
+        _movementFilter = movementType;
+        _pageNo = DevCode.DefaultPageNo;
+        await LoadHistoryAsync();
+    }
+
+    private async Task HandlePageChangedAsync(int targetPage)
+    {
+        _pageNo = targetPage;
+        await LoadHistoryAsync();
+    }
+
+    private async Task HandlePageSizeChangedAsync(int newSize)
+    {
+        _pageSize = newSize;
+        _pageNo = DevCode.DefaultPageNo;
+        await LoadHistoryAsync();
+    }
+}

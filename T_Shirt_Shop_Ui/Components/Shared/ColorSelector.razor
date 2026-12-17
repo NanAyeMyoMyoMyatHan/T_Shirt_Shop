@@ -1,0 +1,248 @@
+@namespace T_Shirt_Shop_Ui.Components.Shared
+@using System.ComponentModel.DataAnnotations
+@inject ApiServices ApiServices
+@inject UiNotificationService Notifications
+
+<div>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+        <label class="form-label everyday-label mb-0">Colors</label>
+        @if (AllowCreate)
+        {
+            <button type="button"
+                    class="btn btn-sm everyday-btn-outline"
+                    disabled="@IsDisabled"
+                    @onclick="OpenCreateColorModal">
+                + Add New Color
+            </button>
+        }
+    </div>
+
+    @if (_isLoading)
+    {
+        <p class="small text-muted mb-0">Loading colors...</p>
+    }
+    else if (Colors.Count == 0)
+    {
+        <p class="small text-muted mb-0">No colors found yet. Click "+ Add New Color" to create one.</p>
+    }
+    else
+    {
+        <div class="d-flex flex-wrap gap-2">
+            @foreach (var color in Colors)
+            {
+                var isSelected = SelectedColorIds.Contains(color.ColorId);
+                <button type="button"
+                        class="everyday-chip-btn @(isSelected ? "selected" : string.Empty)"
+                        disabled="@IsDisabled"
+                        @onclick="() => ToggleColorAsync(color.ColorId)">
+                    <span class="everyday-color-swatch" style="background-color: @(string.IsNullOrWhiteSpace(color.ColorCode) ? "#292A26" : color.ColorCode);"></span>
+                    <span>@color.ColorName</span>
+                </button>
+            }
+        </div>
+    }
+</div>
+
+<AppModal IsOpen="_isCreateModalOpen"
+          Title="Add New Color"
+          Subtitle="Create a reusable color option for your EVERYDAY catalog."
+          Size="AppModalSize.Small"
+          IsBusy="_isSavingColor"
+          OnClose="CloseCreateModal">
+    <ChildContent>
+        <EditForm Model="_newColor" OnValidSubmit="HandleCreateColorAsync">
+            <DataAnnotationsValidator />
+
+            <div class="mb-3">
+                <label class="form-label everyday-label" for="newColorNameInput">Color Name</label>
+                <InputText id="newColorNameInput"
+                           class="form-control everyday-input"
+                           @bind-Value="_newColor.ColorName"
+                           placeholder="e.g. Muted Olive"
+                           disabled="@_isSavingColor" />
+                <ValidationMessage For="() => _newColor.ColorName" class="everyday-validation" />
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label everyday-label" for="newColorHexInput">Color Picker & Hex Code</label>
+                <div class="d-flex align-items-center gap-2">
+                    <input type="color"
+                           class="form-control form-control-color"
+                           value="@PreviewHex"
+                           disabled="@_isSavingColor"
+                           @onchange="HandlePickerChanged" />
+                    <InputText id="newColorHexInput"
+                               class="form-control everyday-input"
+                               @bind-Value="_newColor.ColorCode"
+                               placeholder="#879078"
+                               disabled="@_isSavingColor" />
+                </div>
+                <ValidationMessage For="() => _newColor.ColorCode" class="everyday-validation" />
+            </div>
+
+            <div class="p-2 rounded border d-flex align-items-center gap-2 mb-3" style="background-color: var(--color-main-background);">
+                <span class="everyday-color-swatch" style="width: 24px; height: 24px; background-color: @PreviewHex;"></span>
+                <span class="small">
+                    Preview: <strong>@(string.IsNullOrWhiteSpace(_newColor.ColorName) ? "New Color" : _newColor.ColorName)</strong> (@PreviewHex)
+                </span>
+            </div>
+
+            <div class="d-flex justify-content-end gap-2">
+                <button type="button"
+                        class="btn everyday-btn-outline"
+                        disabled="@_isSavingColor"
+                        @onclick="CloseCreateModal">
+                    Cancel
+                </button>
+                <button type="submit"
+                        class="btn everyday-btn-accent"
+                        disabled="@_isSavingColor">
+                    @(_isSavingColor ? "Saving..." : "Save Color")
+                </button>
+            </div>
+        </EditForm>
+    </ChildContent>
+</AppModal>
+
+@code {
+    [Parameter]
+    public IReadOnlyList<ColorResponseModel> Colors { get; set; } = Array.Empty<ColorResponseModel>();
+
+    [Parameter]
+    public EventCallback<IReadOnlyList<ColorResponseModel>> ColorsChanged { get; set; }
+
+    [Parameter]
+    public HashSet<int> SelectedColorIds { get; set; } = new();
+
+    [Parameter]
+    public EventCallback<HashSet<int>> SelectedColorIdsChanged { get; set; }
+
+    [Parameter]
+    public bool AllowCreate { get; set; } = true;
+
+    [Parameter]
+    public bool IsDisabled { get; set; }
+
+    private bool _isLoading;
+    private bool _isCreateModalOpen;
+    private bool _isSavingColor;
+    private NewColorForm _newColor = new();
+
+    private string PreviewHex =>
+        !string.IsNullOrWhiteSpace(_newColor.ColorCode) && System.Text.RegularExpressions.Regex.IsMatch(_newColor.ColorCode.Trim(), @"^#[0-9A-Fa-f]{6}$")
+            ? _newColor.ColorCode.Trim().ToUpperInvariant()
+            : "#292A26";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Colors.Count == 0)
+        {
+            await LoadColorsAsync();
+        }
+    }
+
+    private async Task LoadColorsAsync()
+    {
+        _isLoading = true;
+        var result = await ApiServices.GetColorsAsync();
+        if (result.IsSuccess && result.Data is not null)
+        {
+            Colors = result.Data.Colors;
+            if (ColorsChanged.HasDelegate)
+            {
+                await ColorsChanged.InvokeAsync(Colors);
+            }
+        }
+        else
+        {
+            Notifications.ShowError(result.Message);
+        }
+
+        _isLoading = false;
+    }
+
+    private async Task ToggleColorAsync(int colorId)
+    {
+        if (IsDisabled)
+        {
+            return;
+        }
+
+        var updated = new HashSet<int>(SelectedColorIds);
+        if (!updated.Add(colorId))
+        {
+            updated.Remove(colorId);
+        }
+
+        SelectedColorIds = updated;
+        if (SelectedColorIdsChanged.HasDelegate)
+        {
+            await SelectedColorIdsChanged.InvokeAsync(updated);
+        }
+    }
+
+    private void OpenCreateColorModal()
+    {
+        _newColor = new NewColorForm { ColorCode = "#879078" };
+        _isCreateModalOpen = true;
+    }
+
+    private void CloseCreateModal()
+    {
+        if (!_isSavingColor)
+        {
+            _isCreateModalOpen = false;
+        }
+    }
+
+    private void HandlePickerChanged(ChangeEventArgs args)
+    {
+        var picked = args.Value?.ToString();
+        if (!string.IsNullOrWhiteSpace(picked))
+        {
+            _newColor.ColorCode = picked.ToUpperInvariant();
+        }
+    }
+
+    private async Task HandleCreateColorAsync()
+    {
+        _isSavingColor = true;
+
+        var result = await ApiServices.CreateColorAsync(new CreateColorRequestModel
+        {
+            ColorName = _newColor.ColorName.Trim(),
+            ColorCode = _newColor.ColorCode.Trim().ToUpperInvariant()
+        });
+
+        _isSavingColor = false;
+
+        if (result.IsSuccess && result.Data is not null)
+        {
+            _isCreateModalOpen = false;
+            Notifications.ShowSuccess(result.Message);
+            await LoadColorsAsync();
+
+            var updatedSelection = new HashSet<int>(SelectedColorIds) { result.Data.ColorId };
+            SelectedColorIds = updatedSelection;
+            if (SelectedColorIdsChanged.HasDelegate)
+            {
+                await SelectedColorIdsChanged.InvokeAsync(updatedSelection);
+            }
+        }
+        else
+        {
+            Notifications.ShowError(result.Message);
+        }
+    }
+
+    private sealed class NewColorForm
+    {
+        [Required(ErrorMessage = "Color name is required.")]
+        [RegularExpression(@"^[A-Za-z0-9\s.'-]+$", ErrorMessage = "Use English letters and numbers only.")]
+        public string ColorName { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Hex code is required.")]
+        [RegularExpression(@"^#[0-9A-Fa-f]{6}$", ErrorMessage = "Enter a valid #RRGGBB hex code.")]
+        public string ColorCode { get; set; } = "#292A26";
+    }
+}

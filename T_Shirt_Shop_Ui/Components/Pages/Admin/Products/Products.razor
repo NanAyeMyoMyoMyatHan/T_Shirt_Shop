@@ -1,0 +1,545 @@
+@page "/admin/products"
+@attribute [Authorize]
+@inject ApiServices ApiServices
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager Navigation
+@inject UiNotificationService Notifications
+
+<PageTitle>Products - EVERYDAY</PageTitle>
+
+<PermissionGate PermissionCode="PRODUCT_VIEW">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+        <div>
+            <h1 class="h3 fw-semibold mb-1">Products</h1>
+            <p class="text-muted mb-0">Manage your product catalog, variants, and archive lifecycle.</p>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2">
+            <div class="btn-group btn-group-sm" role="group" aria-label="View mode">
+                <button type="button"
+                        class="btn @(!_isGridView ? "btn-primary" : "everyday-btn-outline")"
+                        @onclick="() => _isGridView = false">
+                    Table
+                </button>
+                <button type="button"
+                        class="btn @(_isGridView ? "btn-primary" : "everyday-btn-outline")"
+                        @onclick="() => _isGridView = true">
+                    Grid
+                </button>
+            </div>
+
+            @if (_canCreate)
+            {
+                <a class="btn everyday-btn-accent" href="/admin/products/create">+ Add Product</a>
+            }
+        </div>
+    </div>
+
+    @if (_summary is not null)
+    {
+        <div class="row g-3 mb-4">
+            <div class="col-6 col-xl-3">
+                <div class="everyday-card p-3 h-100">
+                    <div class="everyday-stat-label">Total Products</div>
+                    <div class="everyday-stat-value">@_summary.TotalProducts</div>
+                </div>
+            </div>
+            <div class="col-6 col-xl-3">
+                <div class="everyday-card p-3 h-100">
+                    <div class="everyday-stat-label">Active Products</div>
+                    <div class="everyday-stat-value">@_summary.ActiveProducts</div>
+                </div>
+            </div>
+            <div class="col-6 col-xl-3">
+                <div class="everyday-card p-3 h-100">
+                    <div class="everyday-stat-label">Low Stock Products</div>
+                    <div class="everyday-stat-value">@_summary.LowStockProducts</div>
+                </div>
+            </div>
+            <div class="col-6 col-xl-3">
+                <div class="everyday-card p-3 h-100">
+                    <div class="everyday-stat-label">Archived Products</div>
+                    <div class="everyday-stat-value">@_summary.ArchivedProducts</div>
+                </div>
+            </div>
+        </div>
+    }
+
+    <div class="everyday-card p-4">
+        <div class="row g-2 mb-3 align-items-center">
+            <div class="col-12 col-md-7">
+                <input class="form-control everyday-input"
+                       placeholder="Search by product name or product code..."
+                       @bind="_searchTerm"
+                       @bind:event="oninput"
+                       @onkeydown="HandleSearchKeyDownAsync" />
+            </div>
+            <div class="col-12 col-md-5 d-flex gap-2">
+                <button type="button"
+                        class="btn btn-primary flex-grow-1"
+                        disabled="@_isLoading"
+                        @onclick="SearchAsync">
+                    Search
+                </button>
+                @if (!string.IsNullOrWhiteSpace(_searchTerm))
+                {
+                    <button type="button"
+                            class="btn everyday-btn-outline"
+                            disabled="@_isLoading"
+                            @onclick="ClearSearchAsync">
+                        Clear
+                    </button>
+                }
+            </div>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2 mb-3 pb-2 border-bottom">
+            @foreach (var filter in FilterOptions)
+            {
+                <button type="button"
+                        class="btn btn-sm @(_statusFilter == filter.Value ? "btn-primary" : "everyday-btn-outline")"
+                        disabled="@_isLoading"
+                        @onclick="() => SelectFilterAsync(filter.Value)">
+                    @filter.Label
+                </button>
+            }
+        </div>
+
+        @if (_isLoading)
+        {
+            <div class="py-4 text-muted">Loading products...</div>
+        }
+        else if (_products.Count == 0)
+        {
+            <div class="py-4 text-center text-muted">
+                <p class="mb-2">No products match your current filter.</p>
+                @if (_canCreate)
+                {
+                    <a class="btn btn-sm everyday-btn-accent" href="/admin/products/create">Create Your First Product</a>
+                }
+            </div>
+        }
+        else if (_isGridView)
+        {
+            <div class="row g-3">
+                @foreach (var item in _products)
+                {
+                    <div class="col-12 col-sm-6 col-lg-4 col-xl-3" @key="item.ProductId">
+                        <div class="everyday-card p-3 h-100 d-flex flex-column justify-content-between">
+                            <div>
+                                <div class="mb-2">
+                                    @if (!string.IsNullOrWhiteSpace(item.PrimaryImageUrl))
+                                    {
+                                        <img src="@ApiServices.ResolveAssetUrl(item.PrimaryImageUrl)"
+                                             alt="@item.ProductName"
+                                             class="w-100 rounded"
+                                             style="height: 160px; object-fit: cover; border: 1px solid var(--color-secondary-background);" />
+                                    }
+                                    else
+                                    {
+                                        <div class="w-100 rounded d-flex align-items-center justify-content-center text-muted"
+                                             style="height: 160px; background-color: var(--color-main-background); border: 1px solid var(--color-secondary-background);">
+                                            No Image
+                                        </div>
+                                    }
+                                </div>
+                                <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                                    <a class="fw-semibold text-decoration-none" style="color: var(--color-primary);" href="@($"/admin/products/{item.ProductId}")">
+                                        @item.ProductName
+                                    </a>
+                                    <ProductStatusBadge IsActive="item.IsActive" IsArchived="item.IsArchived" />
+                                </div>
+                                <div class="small text-muted mb-2">@(item.ProductCode ?? "-")</div>
+                                <div class="small mb-2">
+                                    <strong>@FormatPriceRange(item)</strong> &middot; @item.VariantCount variant(s) &middot; Stock: @item.AvailableStock
+                                </div>
+                            </div>
+
+                            <div class="d-flex flex-wrap gap-1 pt-2 border-top">
+                                <a class="btn btn-sm everyday-btn-outline" href="@($"/admin/products/{item.ProductId}")">View</a>
+                                @if (_canEdit)
+                                {
+                                    <a class="btn btn-sm everyday-btn-outline" href="@($"/admin/products/{item.ProductId}/edit")">Edit</a>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Product</th>
+                            <th>Code</th>
+                            <th>Price</th>
+                            <th>Variants</th>
+                            <th>Available Stock</th>
+                            <th>Status</th>
+                            <th class="text-end">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in _products)
+                        {
+                            <tr @key="item.ProductId">
+                                <td>
+                                    <div class="d-flex align-items-center gap-2">
+                                        @if (!string.IsNullOrWhiteSpace(item.PrimaryImageUrl))
+                                        {
+                                            <img src="@ApiServices.ResolveAssetUrl(item.PrimaryImageUrl)"
+                                                 alt="@item.ProductName"
+                                                 class="everyday-product-thumb" />
+                                        }
+                                        else
+                                        {
+                                            <span class="everyday-product-thumb-placeholder">TEE</span>
+                                        }
+                                        <div>
+                                            <a class="fw-semibold text-decoration-none"
+                                               style="color: var(--color-primary);"
+                                               href="@($"/admin/products/{item.ProductId}")">
+                                                @item.ProductName
+                                            </a>
+                                            @if (item.HasOrderHistory)
+                                            {
+                                                <div class="small text-muted" style="font-size: 0.72rem;">Has order history</div>
+                                            }
+                                        </div>
+                                    </div>
+                                </td>
+                                <td><code>@(item.ProductCode ?? "-")</code></td>
+                                <td>@FormatPriceRange(item)</td>
+                                <td>@item.VariantCount</td>
+                                <td>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span>@item.AvailableStock</span>
+                                        @if (!item.IsArchived)
+                                        {
+                                            <StockStatusBadge AvailableQuantity="item.AvailableStock" LowStockThreshold="@(_summary?.LowStockThreshold ?? 5)" />
+                                        }
+                                    </div>
+                                </td>
+                                <td>
+                                    <ProductStatusBadge IsActive="item.IsActive" IsArchived="item.IsArchived" />
+                                </td>
+                                <td class="text-end text-nowrap">
+                                    <div class="d-inline-flex flex-wrap gap-1 justify-content-end">
+                                        <a class="btn btn-sm everyday-btn-outline" href="@($"/admin/products/{item.ProductId}")">Details</a>
+                                        @if (_canEdit)
+                                        {
+                                            <a class="btn btn-sm everyday-btn-outline" href="@($"/admin/products/{item.ProductId}/edit")">Edit</a>
+                                            <a class="btn btn-sm everyday-btn-outline" href="@($"/admin/products/{item.ProductId}?tab=variants")">Variants</a>
+                                        }
+                                        @if (_canInventoryView)
+                                        {
+                                            <a class="btn btn-sm everyday-btn-outline" href="@($"/admin/products/{item.ProductId}?tab=inventory")">Stock</a>
+                                        }
+                                        @if (_canEdit)
+                                        {
+                                            @if (item.IsArchived)
+                                            {
+                                                <button type="button"
+                                                        class="btn btn-sm everyday-btn-accent"
+                                                        @onclick="() => OpenRestoreModal(item)">
+                                                    Restore
+                                                </button>
+                                            }
+                                            else
+                                            {
+                                                <button type="button"
+                                                        class="btn btn-sm everyday-btn-outline"
+                                                        @onclick="() => OpenArchiveModal(item)">
+                                                    Archive
+                                                </button>
+                                            }
+                                        }
+                                        @if (_canDelete && !item.HasOrderHistory)
+                                        {
+                                            <button type="button"
+                                                    class="btn btn-sm btn-outline-danger"
+                                                    @onclick="() => OpenDeleteModal(item)">
+                                                Delete
+                                            </button>
+                                        }
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+        <PaginationBar PageNo="_pageNo"
+                       PageSize="_pageSize"
+                       TotalCount="_totalCount"
+                       IsDisabled="_isLoading"
+                       OnPageChanged="HandlePageChangedAsync"
+                       OnPageSizeChanged="HandlePageSizeChangedAsync" />
+    </div>
+</PermissionGate>
+
+<AppConfirmModal IsOpen="_confirmAction != ConfirmActionType.None"
+                 Title="@ConfirmTitle"
+                 Subtitle="@ConfirmSubtitle"
+                 Message="@ConfirmMessage"
+                 ConfirmText="@ConfirmButtonText"
+                 BusyText="Processing..."
+                 IsDanger="@(_confirmAction == ConfirmActionType.Delete)"
+                 IsBusy="_isProcessingConfirm"
+                 OnConfirm="ExecuteConfirmedActionAsync"
+                 OnCancel="CloseConfirmModal" />
+
+@code {
+    private enum ConfirmActionType
+    {
+        None = 0,
+        Archive = 1,
+        Restore = 2,
+        Delete = 3
+    }
+
+    private static readonly (string Value, string Label)[] FilterOptions =
+    {
+        (ProductStatusFilters.All, "All"),
+        (ProductStatusFilters.Active, "Active"),
+        (ProductStatusFilters.Inactive, "Inactive"),
+        (ProductStatusFilters.Archived, "Archived"),
+        (ProductStatusFilters.LowStock, "Low Stock"),
+        (ProductStatusFilters.OutOfStock, "Out of Stock")
+    };
+
+    private GetProductListSummaryResponseModel? _summary;
+    private IReadOnlyList<ProductListItemModel> _products = Array.Empty<ProductListItemModel>();
+
+    private string _searchTerm = string.Empty;
+    private string _statusFilter = ProductStatusFilters.All;
+    private int _pageNo = DevCode.DefaultPageNo;
+    private int _pageSize = DevCode.DefaultPageSize;
+    private int _totalCount;
+
+    private bool _isLoading = true;
+    private bool _isGridView;
+    private bool _canCreate;
+    private bool _canEdit;
+    private bool _canDelete;
+    private bool _canInventoryView;
+
+    private ConfirmActionType _confirmAction;
+    private ProductListItemModel? _selectedProduct;
+    private bool _isProcessingConfirm;
+
+    private string ConfirmTitle => _confirmAction switch
+    {
+        ConfirmActionType.Archive => "Archive Product",
+        ConfirmActionType.Restore => "Restore Product",
+        ConfirmActionType.Delete => "Delete Product",
+        _ => string.Empty
+    };
+
+    private string? ConfirmSubtitle => _selectedProduct is null
+        ? null
+        : $"{_selectedProduct.ProductName} ({_selectedProduct.ProductCode})";
+
+    private string ConfirmMessage => _confirmAction switch
+    {
+        ConfirmActionType.Archive => "Archived products are hidden from customer purchases while keeping all existing order history intact.",
+        ConfirmActionType.Restore => "Restoring this product will make it active and available in your catalog again.",
+        ConfirmActionType.Delete => "This product has no order history and will be permanently removed from active records.",
+        _ => string.Empty
+    };
+
+    private string ConfirmButtonText => _confirmAction switch
+    {
+        ConfirmActionType.Archive => "Archive Product",
+        ConfirmActionType.Restore => "Restore Product",
+        ConfirmActionType.Delete => "Delete Product",
+        _ => "Confirm"
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+
+        if (!user.HasPermission("PRODUCT_VIEW"))
+        {
+            _isLoading = false;
+            return;
+        }
+
+        _canCreate = user.HasPermission("PRODUCT_CREATE");
+        _canEdit = user.HasPermission("PRODUCT_EDIT");
+        _canDelete = user.HasPermission("PRODUCT_DELETE");
+        _canInventoryView = user.HasPermission("INVENTORY_VIEW");
+
+        await Task.WhenAll(LoadSummaryAsync(), LoadProductsAsync());
+    }
+
+    private async Task LoadSummaryAsync()
+    {
+        var result = await ApiServices.GetProductSummaryAsync();
+        if (result.IsSuccess && result.Data is not null)
+        {
+            _summary = result.Data;
+        }
+    }
+
+    private async Task LoadProductsAsync()
+    {
+        _isLoading = true;
+        var result = await ApiServices.GetProductsPagedListAsync(new GetProductsPagedListRequestModel
+        {
+            PageNo = _pageNo,
+            PageSize = _pageSize,
+            SearchTerm = _searchTerm,
+            StatusFilter = _statusFilter
+        });
+
+        if (result.IsSuccess && result.Data is not null)
+        {
+            _products = result.Data.Items;
+            _totalCount = result.Data.TotalCount;
+            _pageNo = result.Data.PageNo;
+            _pageSize = result.Data.PageSize;
+        }
+        else
+        {
+            Notifications.ShowError(result.Message);
+        }
+
+        _isLoading = false;
+    }
+
+    private async Task SearchAsync()
+    {
+        _pageNo = DevCode.DefaultPageNo;
+        await LoadProductsAsync();
+    }
+
+    private async Task ClearSearchAsync()
+    {
+        _searchTerm = string.Empty;
+        _pageNo = DevCode.DefaultPageNo;
+        await LoadProductsAsync();
+    }
+
+    private async Task HandleSearchKeyDownAsync(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+        {
+            await SearchAsync();
+        }
+    }
+
+    private async Task SelectFilterAsync(string filter)
+    {
+        _statusFilter = filter;
+        _pageNo = DevCode.DefaultPageNo;
+        await LoadProductsAsync();
+    }
+
+    private async Task HandlePageChangedAsync(int targetPage)
+    {
+        _pageNo = targetPage;
+        await LoadProductsAsync();
+    }
+
+    private async Task HandlePageSizeChangedAsync(int newSize)
+    {
+        _pageSize = newSize;
+        _pageNo = DevCode.DefaultPageNo;
+        await LoadProductsAsync();
+    }
+
+    private void OpenArchiveModal(ProductListItemModel product)
+    {
+        _selectedProduct = product;
+        _confirmAction = ConfirmActionType.Archive;
+    }
+
+    private void OpenRestoreModal(ProductListItemModel product)
+    {
+        _selectedProduct = product;
+        _confirmAction = ConfirmActionType.Restore;
+    }
+
+    private void OpenDeleteModal(ProductListItemModel product)
+    {
+        _selectedProduct = product;
+        _confirmAction = ConfirmActionType.Delete;
+    }
+
+    private void CloseConfirmModal()
+    {
+        if (!_isProcessingConfirm)
+        {
+            _confirmAction = ConfirmActionType.None;
+            _selectedProduct = null;
+        }
+    }
+
+    private async Task ExecuteConfirmedActionAsync()
+    {
+        if (_selectedProduct is null || _confirmAction == ConfirmActionType.None)
+        {
+            return;
+        }
+
+        _isProcessingConfirm = true;
+        var productId = _selectedProduct.ProductId;
+
+        if (_confirmAction == ConfirmActionType.Archive)
+        {
+            var result = await ApiServices.ArchiveProductAsync(new ArchiveProductRequestModel { ProductId = productId });
+            HandleActionOutcome(result.IsSuccess, result.Message);
+        }
+        else if (_confirmAction == ConfirmActionType.Restore)
+        {
+            var result = await ApiServices.RestoreProductAsync(new RestoreProductRequestModel { ProductId = productId });
+            HandleActionOutcome(result.IsSuccess, result.Message);
+        }
+        else if (_confirmAction == ConfirmActionType.Delete)
+        {
+            var result = await ApiServices.DeleteProductAsync(new DeleteProductRequestModel { ProductId = productId });
+            HandleActionOutcome(result.IsSuccess, result.Message);
+        }
+
+        _isProcessingConfirm = false;
+
+        if (_confirmAction == ConfirmActionType.None)
+        {
+            await Task.WhenAll(LoadSummaryAsync(), LoadProductsAsync());
+        }
+    }
+
+    private void HandleActionOutcome(bool isSuccess, string message)
+    {
+        if (isSuccess)
+        {
+            _confirmAction = ConfirmActionType.None;
+            _selectedProduct = null;
+            Notifications.ShowSuccess(message);
+        }
+        else
+        {
+            Notifications.ShowError(message);
+        }
+    }
+
+    private static string FormatPriceRange(ProductListItemModel item)
+    {
+        if (item.MinVariantPrice.HasValue && item.MaxVariantPrice.HasValue)
+        {
+            return item.MinVariantPrice.Value == item.MaxVariantPrice.Value
+                ? $"{item.MinVariantPrice.Value:N0} MMK"
+                : $"{item.MinVariantPrice.Value:N0} – {item.MaxVariantPrice.Value:N0} MMK";
+        }
+
+        return $"{item.BasePrice:N0} MMK";
+    }
+}

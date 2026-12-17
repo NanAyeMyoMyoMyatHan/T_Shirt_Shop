@@ -1,119 +1,363 @@
 @page "/admin/users"
 @attribute [Authorize]
+@using System.ComponentModel.DataAnnotations
+@using System.Security.Claims
 @inject ApiServices ApiServices
 @inject AuthenticationStateProvider AuthStateProvider
+@inject UiNotificationService Notifications
 
 <PageTitle>Users Management - EVERYDAY</PageTitle>
 
-<PermissionGate PermissionCode="USER_VIEW">
+@if (!_isInitialized)
+{
+    <div class="everyday-card p-4">Loading users workspace...</div>
+}
+else if (!_canView && !_canCreate)
+{
+    <AccessDenied />
+}
+else
+{
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
         <div>
             <h1 class="h3 fw-semibold mb-1">Users</h1>
-            <p class="text-muted mb-0">Manage registered accounts and role assignments.</p>
+            <p class="text-muted mb-0">Manage registered accounts, roles, and access status in one place.</p>
         </div>
 
         @if (_canCreate)
         {
-            <a class="btn everyday-btn-accent" href="/admin/users/create">Create User</a>
+            <button type="button"
+                    class="btn everyday-btn-accent"
+                    @onclick="OpenCreateModalAsync">
+                + Create User
+            </button>
         }
     </div>
 
-    @if (!string.IsNullOrWhiteSpace(_message))
+    @if (_canView)
     {
-        <div class="alert @(_isError ? "everyday-alert-danger" : "everyday-alert-info") mb-3">
-            @_message
+        <div class="everyday-card p-4">
+            <div class="row g-2 mb-3 align-items-center">
+                <div class="col-12 col-md-8">
+                    <input class="form-control everyday-input"
+                           placeholder="Search by name, username, or email..."
+                           @bind="_searchTerm"
+                           @bind:event="oninput"
+                           @onkeydown="HandleSearchKeyDownAsync" />
+                </div>
+                <div class="col-12 col-md-4 d-flex gap-2">
+                    <button type="button"
+                            class="btn btn-primary flex-grow-1"
+                            disabled="@_isLoading"
+                            @onclick="SearchAsync">
+                        Search
+                    </button>
+                    @if (!string.IsNullOrWhiteSpace(_searchTerm))
+                    {
+                        <button type="button"
+                                class="btn everyday-btn-outline"
+                                disabled="@_isLoading"
+                                @onclick="ClearSearchAsync">
+                            Clear
+                        </button>
+                    }
+                </div>
+            </div>
+
+            @if (_isLoading)
+            {
+                <p class="mb-0 py-3">Loading users...</p>
+            }
+            else if (_users.Count == 0)
+            {
+                <p class="text-muted mb-0 py-3">No users found.</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>Username</th>
+                                <th>Email</th>
+                                <th>Role</th>
+                                <th>Status</th>
+                                <th>Phone</th>
+                                <th>Created</th>
+                                @if (ShowActionColumn)
+                                {
+                                    <th class="text-end">Action</th>
+                                }
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var user in _users)
+                            {
+                                var isCurrentUser = user.UserId == _currentUserId;
+                                <tr @key="user.UserId">
+                                    <td>@user.FullName</td>
+                                    <td>@(string.IsNullOrWhiteSpace(user.Username) ? "-" : user.Username)</td>
+                                    <td>@user.Email</td>
+                                    <td><span class="badge everyday-role-badge">@user.Role</span></td>
+                                    <td>
+                                        <span class="badge @(user.IsActive ? "bg-success" : "bg-secondary")">
+                                            @(user.IsActive ? "Active" : "Disabled")
+                                        </span>
+                                    </td>
+                                    <td>@(string.IsNullOrWhiteSpace(user.Phone) ? "-" : user.Phone)</td>
+                                    <td>@user.CreatedAt.ToString("yyyy-MM-dd")</td>
+                                    @if (ShowActionColumn)
+                                    {
+                                        <td class="text-end text-nowrap">
+                                            <div class="d-inline-flex gap-2">
+                                                @if (_canEdit)
+                                                {
+                                                    <button type="button"
+                                                            class="btn btn-sm everyday-btn-outline"
+                                                            @onclick="() => OpenEditModalAsync(user)">
+                                                        Edit
+                                                    </button>
+                                                }
+                                                @if (_canDelete)
+                                                {
+                                                    <button type="button"
+                                                            class="btn btn-sm btn-outline-danger"
+                                                            disabled="@isCurrentUser"
+                                                            title="@(isCurrentUser ? "You cannot delete your own signed-in account" : "Delete user")"
+                                                            @onclick="() => OpenDeleteConfirm(user)">
+                                                        Delete
+                                                    </button>
+                                                }
+                                            </div>
+                                        </td>
+                                    }
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+
+            <PaginationBar PageNo="_pageNo"
+                           PageSize="_pageSize"
+                           TotalCount="_totalCount"
+                           IsDisabled="_isLoading"
+                           OnPageChanged="HandlePageChangedAsync"
+                           OnPageSizeChanged="HandlePageSizeChangedAsync" />
         </div>
     }
-
-    <div class="everyday-card p-4">
-        <div class="row g-2 mb-3 align-items-center">
-            <div class="col-md-6">
-                <input class="form-control everyday-input"
-                       placeholder="Search by name, username, or email..."
-                       @bind="_searchTerm"
-                       @bind:event="oninput" />
-            </div>
-            <div class="col-md-3">
-                <select class="form-select everyday-input" @bind="_pageSize">
-                    @foreach (var size in DevCode.PageSizeOptions)
-                    {
-                        <option value="@size">@size per page</option>
-                    }
-                </select>
-            </div>
-            <div class="col-md-3">
-                <button type="button" class="btn btn-primary w-100" @onclick="SearchAsync">Search</button>
-            </div>
+    else
+    {
+        <div class="everyday-card p-4">
+            <p class="mb-0 text-muted">
+                You have permission to create users, while viewing the user directory requires <code>USER_VIEW</code>.
+                Click <strong>+ Create User</strong> above to add a new account.
+            </p>
         </div>
+    }
+}
 
-        @if (_isLoading)
+<AppModal IsOpen="_isFormModalOpen"
+          Title="@(_formModel.IsEditMode ? "Edit User" : "Create User")"
+          Subtitle="@(_formModel.IsEditMode ? "Update account details, role assignment, and status." : "Add a new user or staff account with a dynamic role.")"
+          Size="AppModalSize.Medium"
+          IsBusy="_isSavingUser"
+          OnClose="CloseFormModal">
+    <ChildContent>
+        @if (_isLoadingRoles)
         {
-            <p class="mb-0">Loading users...</p>
-        }
-        else if (_users.Count == 0)
-        {
-            <p class="text-muted mb-0">No users found.</p>
+            <p class="mb-0">Loading roles...</p>
         }
         else
         {
-            <div class="table-responsive">
-                <table class="table align-middle mb-0">
-                    <thead>
-                        <tr>
-                            <th>Name</th>
-                            <th>Username</th>
-                            <th>Email</th>
-                            <th>Role</th>
-                            <th>Status</th>
-                            <th>Phone</th>
-                            <th>Created</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var user in _users)
-                        {
-                            <tr>
-                                <td>@user.FullName</td>
-                                <td>@(string.IsNullOrWhiteSpace(user.Username) ? "-" : user.Username)</td>
-                                <td>@user.Email</td>
-                                <td><span class="badge everyday-role-badge">@user.Role</span></td>
-                                <td>
-                                    <span class="badge @(user.IsActive ? "bg-success" : "bg-secondary")">
-                                        @(user.IsActive ? "Active" : "Disabled")
-                                    </span>
-                                </td>
-                                <td>@(string.IsNullOrWhiteSpace(user.Phone) ? "-" : user.Phone)</td>
-                                <td>@user.CreatedAt.ToString("yyyy-MM-dd")</td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
+            <EditForm Model="_formModel" OnValidSubmit="HandleSaveUserAsync">
+                <DataAnnotationsValidator />
+
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label everyday-label" for="userFullNameInput">Full Name</label>
+                        <InputText id="userFullNameInput"
+                                   class="form-control everyday-input"
+                                   @bind-Value="_formModel.FullName"
+                                   placeholder="English letters only"
+                                   disabled="@_isSavingUser" />
+                        <ValidationMessage For="() => _formModel.FullName" class="everyday-validation" />
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label everyday-label" for="userUsernameInput">
+                            Username @(SelectedRoleRequiresUsername ? "(Required for selected role)" : "(Optional)")
+                        </label>
+                        <InputText id="userUsernameInput"
+                                   class="form-control everyday-input"
+                                   @bind-Value="_formModel.Username"
+                                   placeholder="e.g. staff.john"
+                                   disabled="@_isSavingUser" />
+                        <ValidationMessage For="() => _formModel.Username" class="everyday-validation" />
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label everyday-label" for="userEmailInput">Email</label>
+                        <InputText id="userEmailInput"
+                                   class="form-control everyday-input"
+                                   @bind-Value="_formModel.Email"
+                                   placeholder="user@everyday.local"
+                                   disabled="@_isSavingUser" />
+                        <ValidationMessage For="() => _formModel.Email" class="everyday-validation" />
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label everyday-label" for="userPhoneInput">Phone (Optional, digits only)</label>
+                        <InputText id="userPhoneInput"
+                                   class="form-control everyday-input"
+                                   @bind-Value="_formModel.Phone"
+                                   placeholder="09xxxxxxxxx"
+                                   disabled="@_isSavingUser" />
+                        <ValidationMessage For="() => _formModel.Phone" class="everyday-validation" />
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label everyday-label" for="userRoleSelect">Role</label>
+                        <InputSelect id="userRoleSelect"
+                                     class="form-select everyday-input"
+                                     @bind-Value="_formModel.Role"
+                                     disabled="@_isSavingUser">
+                            @foreach (var role in _roles)
+                            {
+                                <option value="@role.RoleName">
+                                    @role.RoleName @(role.IsAdminAccess ? "(Admin Portal)" : "(Customer)")
+                                </option>
+                            }
+                        </InputSelect>
+                        <ValidationMessage For="() => _formModel.Role" class="everyday-validation" />
+                    </div>
+
+                    @if (!_formModel.IsEditMode)
+                    {
+                        <div class="col-md-6">
+                            <label class="form-label everyday-label" for="userPasswordInput">Password</label>
+                            <div class="input-group">
+                                <InputText id="userPasswordInput"
+                                           type="@(_showPassword ? "text" : "password")"
+                                           class="form-control everyday-input"
+                                           @bind-Value="_formModel.Password"
+                                           placeholder="Enter password"
+                                           disabled="@_isSavingUser" />
+                                <button type="button"
+                                        class="btn everyday-toggle-btn"
+                                        @onclick="TogglePasswordVisibility"
+                                        disabled="@_isSavingUser">
+                                    @(_showPassword ? "Hide" : "Show")
+                                </button>
+                            </div>
+                            <ValidationMessage For="() => _formModel.Password" class="everyday-validation" />
+                        </div>
+                    }
+
+                    <div class="col-12">
+                        <div class="form-check">
+                            <InputCheckbox id="userIsActiveCheck"
+                                           class="form-check-input darker-border-checkbox"
+                                           @bind-Value="_formModel.IsActive"
+                                           disabled="@(_isSavingUser || (_formModel.IsEditMode && _formModel.UserId == _currentUserId))" />
+                            <label class="form-check-label" for="userIsActiveCheck">
+                                Account is active and allowed to sign in
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-end gap-2 mt-4 pt-3 border-top">
+                    <button type="button"
+                            class="btn everyday-btn-outline px-4"
+                            disabled="@_isSavingUser"
+                            @onclick="CloseFormModal">
+                        Cancel
+                    </button>
+                    <button type="submit"
+                            class="btn everyday-btn-accent px-4"
+                            disabled="@_isSavingUser">
+                        @(_isSavingUser
+                            ? (_formModel.IsEditMode ? "Updating..." : "Creating...")
+                            : (_formModel.IsEditMode ? "Save Changes" : "Create User"))
+                    </button>
+                </div>
+            </EditForm>
         }
-    </div>
-</PermissionGate>
+    </ChildContent>
+</AppModal>
+
+<AppConfirmModal IsOpen="_isDeleteModalOpen"
+                 Title="Delete User"
+                 Subtitle="This action will disable and remove the user account from active records."
+                 Message="@DeleteConfirmationMessage"
+                 ConfirmText="Delete User"
+                 BusyText="Deleting..."
+                 IsDanger="true"
+                 IsBusy="_isDeletingUser"
+                 OnConfirm="HandleConfirmDeleteAsync"
+                 OnCancel="CloseDeleteConfirm" />
 
 @code {
     private IReadOnlyList<UserResponseModel> _users = Array.Empty<UserResponseModel>();
+    private IReadOnlyList<RoleOptionModel> _roles = Array.Empty<RoleOptionModel>();
+
     private string _searchTerm = string.Empty;
     private int _pageNo = DevCode.DefaultPageNo;
     private int _pageSize = DevCode.DefaultPageSize;
-    private bool _isLoading = true;
+    private int _totalCount;
+
+    private int _currentUserId;
+    private bool _isInitialized;
+    private bool _isLoading;
+    private bool _canView;
     private bool _canCreate;
-    private bool _isError;
-    private string? _message;
+    private bool _canEdit;
+    private bool _canDelete;
+
+    private UserFormModel _formModel = new();
+    private bool _isFormModalOpen;
+    private bool _isLoadingRoles;
+    private bool _isSavingUser;
+    private bool _showPassword;
+
+    private UserResponseModel? _userPendingDelete;
+    private bool _isDeleteModalOpen;
+    private bool _isDeletingUser;
+
+    private bool ShowActionColumn => _canEdit || _canDelete;
+
+    private bool SelectedRoleRequiresUsername =>
+        _roles.Any(role =>
+            string.Equals(role.RoleName, _formModel.Role, StringComparison.OrdinalIgnoreCase)
+            && role.IsAdminAccess);
+
+    private string DeleteConfirmationMessage =>
+        _userPendingDelete is null
+            ? string.Empty
+            : $"Are you sure you want to delete '{_userPendingDelete.FullName}' ({_userPendingDelete.Email})?";
 
     protected override async Task OnInitializedAsync()
     {
         var authState = await AuthStateProvider.GetAuthenticationStateAsync();
-        if (!authState.User.HasPermission("USER_VIEW"))
+        var principal = authState.User;
+
+        if (int.TryParse(principal.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var parsedId))
         {
-            _isLoading = false;
-            return;
+            _currentUserId = parsedId;
         }
 
-        _canCreate = authState.User.HasPermission("USER_CREATE");
-        await LoadUsersAsync();
+        _canView = principal.HasPermission("USER_VIEW");
+        _canCreate = principal.HasPermission("USER_CREATE");
+        _canEdit = principal.HasPermission("USER_EDIT");
+        _canDelete = principal.HasPermission("USER_DELETE");
+        _isInitialized = true;
+
+        if (_canView)
+        {
+            await LoadUsersAsync();
+        }
     }
 
     private async Task SearchAsync()
@@ -122,10 +366,42 @@
         await LoadUsersAsync();
     }
 
+    private async Task ClearSearchAsync()
+    {
+        _searchTerm = string.Empty;
+        _pageNo = DevCode.DefaultPageNo;
+        await LoadUsersAsync();
+    }
+
+    private async Task HandleSearchKeyDownAsync(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+        {
+            await SearchAsync();
+        }
+    }
+
+    private async Task HandlePageChangedAsync(int targetPage)
+    {
+        _pageNo = targetPage;
+        await LoadUsersAsync();
+    }
+
+    private async Task HandlePageSizeChangedAsync(int newPageSize)
+    {
+        _pageSize = newPageSize;
+        _pageNo = DevCode.DefaultPageNo;
+        await LoadUsersAsync();
+    }
+
     private async Task LoadUsersAsync()
     {
+        if (!_canView)
+        {
+            return;
+        }
+
         _isLoading = true;
-        _isError = false;
 
         var result = await ApiServices.GetUsersPagedListAsync(new GetUsersPagedListRequestModel
         {
@@ -137,13 +413,271 @@
         if (result.IsSuccess && result.Data is not null)
         {
             _users = result.Data.Items;
+            _totalCount = result.Data.TotalCount;
+            _pageNo = result.Data.PageNo;
+            _pageSize = result.Data.PageSize;
         }
         else
         {
-            _isError = true;
-            _message = result.Message;
+            Notifications.ShowError(result.Message);
         }
 
         _isLoading = false;
+    }
+
+    private async Task EnsureRolesLoadedAsync()
+    {
+        if (_roles.Count > 0)
+        {
+            return;
+        }
+
+        _isLoadingRoles = true;
+        var result = await ApiServices.GetRolesAsync();
+        if (result.IsSuccess && result.Data is not null)
+        {
+            _roles = result.Data.Roles;
+        }
+        else
+        {
+            Notifications.ShowError(result.Message);
+        }
+
+        _isLoadingRoles = false;
+    }
+
+    private async Task OpenCreateModalAsync()
+    {
+        if (!_canCreate)
+        {
+            Notifications.ShowWarning("You do not have permission to create users.");
+            return;
+        }
+
+        _showPassword = false;
+        _isFormModalOpen = true;
+        await EnsureRolesLoadedAsync();
+
+        _formModel = new UserFormModel
+        {
+            IsEditMode = false,
+            Role = _roles.FirstOrDefault()?.RoleName ?? "Customer",
+            IsActive = true
+        };
+    }
+
+    private async Task OpenEditModalAsync(UserResponseModel user)
+    {
+        if (!_canEdit)
+        {
+            Notifications.ShowWarning("You do not have permission to edit users.");
+            return;
+        }
+
+        _showPassword = false;
+        _isFormModalOpen = true;
+        await EnsureRolesLoadedAsync();
+
+        _formModel = new UserFormModel
+        {
+            IsEditMode = true,
+            UserId = user.UserId,
+            FullName = user.FullName,
+            Username = user.Username,
+            Email = user.Email,
+            Phone = user.Phone,
+            Role = user.Role,
+            IsActive = user.IsActive
+        };
+    }
+
+    private void CloseFormModal()
+    {
+        if (_isSavingUser)
+        {
+            return;
+        }
+
+        _isFormModalOpen = false;
+    }
+
+    private void TogglePasswordVisibility()
+    {
+        _showPassword = !_showPassword;
+    }
+
+    private async Task HandleSaveUserAsync()
+    {
+        if (SelectedRoleRequiresUsername && string.IsNullOrWhiteSpace(_formModel.Username))
+        {
+            Notifications.ShowWarning("Username is required for roles with admin portal access.");
+            return;
+        }
+
+        _isSavingUser = true;
+
+        if (_formModel.IsEditMode)
+        {
+            if (!_canEdit)
+            {
+                _isSavingUser = false;
+                Notifications.ShowError("You do not have permission to edit users.");
+                return;
+            }
+
+            var updateRequest = new UpdateUserRequestModel
+            {
+                UserId = _formModel.UserId,
+                FullName = _formModel.FullName.Trim(),
+                Username = string.IsNullOrWhiteSpace(_formModel.Username) ? null : _formModel.Username.Trim(),
+                Email = _formModel.Email.Trim(),
+                Phone = string.IsNullOrWhiteSpace(_formModel.Phone) ? null : _formModel.Phone.Trim(),
+                Role = _formModel.Role,
+                IsActive = _formModel.IsActive
+            };
+
+            var updateResult = await ApiServices.UpdateUserAsync(updateRequest);
+            _isSavingUser = false;
+
+            if (updateResult.IsSuccess)
+            {
+                _isFormModalOpen = false;
+                Notifications.ShowSuccess(updateResult.Message);
+                await LoadUsersAsync();
+            }
+            else
+            {
+                Notifications.ShowError(updateResult.Message);
+            }
+
+            return;
+        }
+
+        if (!_canCreate)
+        {
+            _isSavingUser = false;
+            Notifications.ShowError("You do not have permission to create users.");
+            return;
+        }
+
+        var createRequest = new CreateUserRequestModel
+        {
+            FullName = _formModel.FullName.Trim(),
+            Username = string.IsNullOrWhiteSpace(_formModel.Username) ? null : _formModel.Username.Trim(),
+            Email = _formModel.Email.Trim(),
+            Password = _formModel.Password ?? string.Empty,
+            Phone = string.IsNullOrWhiteSpace(_formModel.Phone) ? null : _formModel.Phone.Trim(),
+            Role = _formModel.Role,
+            IsActive = _formModel.IsActive
+        };
+
+        var createResult = await ApiServices.CreateUserAsync(createRequest);
+        _isSavingUser = false;
+
+        if (createResult.IsSuccess)
+        {
+            _isFormModalOpen = false;
+            Notifications.ShowSuccess(createResult.Message);
+            _pageNo = DevCode.DefaultPageNo;
+            await LoadUsersAsync();
+        }
+        else
+        {
+            Notifications.ShowError(createResult.Message);
+        }
+    }
+
+    private void OpenDeleteConfirm(UserResponseModel user)
+    {
+        if (!_canDelete)
+        {
+            Notifications.ShowWarning("You do not have permission to delete users.");
+            return;
+        }
+
+        if (user.UserId == _currentUserId)
+        {
+            Notifications.ShowWarning("You cannot delete your own signed-in account.");
+            return;
+        }
+
+        _userPendingDelete = user;
+        _isDeleteModalOpen = true;
+    }
+
+    private void CloseDeleteConfirm()
+    {
+        if (_isDeletingUser)
+        {
+            return;
+        }
+
+        _isDeleteModalOpen = false;
+        _userPendingDelete = null;
+    }
+
+    private async Task HandleConfirmDeleteAsync()
+    {
+        if (!_canDelete || _userPendingDelete is null)
+        {
+            return;
+        }
+
+        _isDeletingUser = true;
+        var deleteResult = await ApiServices.DeleteUserAsync(new DeleteUserRequestModel
+        {
+            UserId = _userPendingDelete.UserId
+        });
+        _isDeletingUser = false;
+
+        if (deleteResult.IsSuccess)
+        {
+            _isDeleteModalOpen = false;
+            _userPendingDelete = null;
+            Notifications.ShowSuccess(deleteResult.Message);
+            await LoadUsersAsync();
+        }
+        else
+        {
+            Notifications.ShowError(deleteResult.Message);
+        }
+    }
+
+    private sealed class UserFormModel : IValidatableObject
+    {
+        public bool IsEditMode { get; set; }
+
+        public int UserId { get; set; }
+
+        [Required(ErrorMessage = "Full name is required.")]
+        [RegularExpression(@"^[A-Za-z\s.'-]+$", ErrorMessage = "Full name must contain English letters only.")]
+        public string FullName { get; set; } = string.Empty;
+
+        [RegularExpression(@"^$|^[A-Za-z0-9._@-]+$", ErrorMessage = "Username must contain only English letters, numbers, or . _ @ - without spaces.")]
+        public string? Username { get; set; }
+
+        [Required(ErrorMessage = "Email is required.")]
+        [EmailAddress(ErrorMessage = "Enter a valid email address.")]
+        public string Email { get; set; } = string.Empty;
+
+        public string? Password { get; set; }
+
+        [RegularExpression(@"^$|^\d+$", ErrorMessage = "Phone number must contain digits only.")]
+        public string? Phone { get; set; }
+
+        [Required(ErrorMessage = "Role is required.")]
+        public string Role { get; set; } = "Customer";
+
+        public bool IsActive { get; set; } = true;
+
+        public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+        {
+            if (!IsEditMode && string.IsNullOrWhiteSpace(Password))
+            {
+                yield return new ValidationResult(
+                    "Password is required.",
+                    new[] { nameof(Password) });
+            }
+        }
     }
 }

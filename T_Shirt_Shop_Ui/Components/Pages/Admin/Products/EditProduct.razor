@@ -1,0 +1,391 @@
+@page "/admin/products/{ProductId:int}/edit"
+@attribute [Authorize]
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Components.Routing
+@inject ApiServices ApiServices
+@inject NavigationManager Navigation
+@inject UiNotificationService Notifications
+
+<PageTitle>Edit Product - EVERYDAY</PageTitle>
+
+<PermissionGate PermissionCode="PRODUCT_EDIT">
+    <NavigationLock ConfirmExternalNavigation="_hasUnsavedChanges"
+                    OnBeforeInternalNavigation="HandleBeforeNavigationAsync" />
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+        <div>
+            <h1 class="h3 fw-semibold mb-1">Edit Product</h1>
+            <p class="text-muted mb-0">Update product details, status, and photography.</p>
+        </div>
+        <div class="d-flex gap-2">
+            <a class="btn everyday-btn-outline" href="@($"/admin/products/{ProductId}")">View Details</a>
+            <a class="btn everyday-btn-outline" href="/admin/products">Back to Products</a>
+        </div>
+    </div>
+
+    @if (_isLoading)
+    {
+        <div class="everyday-card p-4">Loading product...</div>
+    }
+    else if (_notFound)
+    {
+        <div class="everyday-card p-4 text-muted">Product was not found.</div>
+    }
+    else
+    {
+        @if (_hasOrderHistory)
+        {
+            <div class="alert everyday-alert-info mb-4" role="alert">
+                <strong>Order History Protection Active:</strong> This product has existing customer orders.
+                Editing the product name or base price here applies only to future purchases and will not alter historical order snapshots.
+            </div>
+        }
+
+        <EditForm Model="_form" OnValidSubmit="HandleUpdateAsync">
+            <DataAnnotationsValidator />
+
+            <div class="row g-4">
+                <div class="col-12 col-lg-7">
+                    <div class="everyday-card p-4">
+                        <h2 class="h5 fw-semibold mb-3">Basic Information</h2>
+                        <div class="row g-3">
+                            <div class="col-md-7">
+                                <label class="form-label everyday-label" for="editNameInput">Product Name</label>
+                                <InputText id="editNameInput"
+                                           class="form-control everyday-input"
+                                           @bind-Value="_form.ProductName"
+                                           @bind-Value:after="MarkDirty"
+                                           disabled="@_isSaving" />
+                                <ValidationMessage For="() => _form.ProductName" class="everyday-validation" />
+                            </div>
+
+                            <div class="col-md-5">
+                                <label class="form-label everyday-label" for="editCodeInput">Product Code</label>
+                                <InputText id="editCodeInput"
+                                           class="form-control everyday-input"
+                                           @bind-Value="_form.ProductCode"
+                                           @bind-Value:after="MarkDirty"
+                                           disabled="@_isSaving" />
+                                <ValidationMessage For="() => _form.ProductCode" class="everyday-validation" />
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label everyday-label" for="editPriceInput">Base Price (MMK)</label>
+                                <InputNumber id="editPriceInput"
+                                             class="form-control everyday-input"
+                                             @bind-Value="_form.BasePrice"
+                                             @bind-Value:after="MarkDirty"
+                                             disabled="@_isSaving" />
+                                <ValidationMessage For="() => _form.BasePrice" class="everyday-validation" />
+                            </div>
+
+                            <div class="col-md-6 d-flex align-items-end">
+                                <div class="form-check mb-2">
+                                    <InputCheckbox id="editActiveCheck"
+                                                   class="form-check-input darker-border-checkbox"
+                                                   @bind-Value="_form.IsActive"
+                                                   @bind-Value:after="MarkDirty"
+                                                   disabled="@(_isSaving || _isArchived)" />
+                                    <label class="form-check-label" for="editActiveCheck">
+                                        Active in storefront @(_isArchived ? "(Restore product first)" : string.Empty)
+                                    </label>
+                                </div>
+                            </div>
+
+                            <div class="col-12">
+                                <label class="form-label everyday-label" for="editDescInput">Description</label>
+                                <InputTextArea id="editDescInput"
+                                               class="form-control everyday-input"
+                                               rows="4"
+                                               @bind-Value="_form.Description"
+                                               @bind-Value:after="MarkDirty"
+                                               disabled="@_isSaving" />
+                            </div>
+                        </div>
+
+                        <div class="d-flex gap-2 mt-4 pt-3 border-top">
+                            <button type="submit"
+                                    class="btn everyday-btn-accent px-4"
+                                    disabled="@(_isSaving || _isUploadingImages)">
+                                @(_isSaving ? "Saving..." : "Save Changes")
+                            </button>
+                            <a class="btn everyday-btn-outline px-4" href="@($"/admin/products/{ProductId}")">Cancel</a>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-12 col-lg-5">
+                    <div class="everyday-card p-4">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                            <div>
+                                <h2 class="h5 fw-semibold mb-0">Product Images</h2>
+                                <p class="small text-muted mb-0">JPG, PNG, or WEBP up to 5 MB.</p>
+                            </div>
+                            <label class="btn btn-sm everyday-btn-outline mb-0">
+                                @(_isUploadingImages ? "Uploading..." : "+ Upload")
+                                <InputFile OnChange="HandleImageUploadAsync"
+                                           multiple
+                                           accept=".jpg,.jpeg,.png,.webp"
+                                           class="d-none"
+                                           disabled="@(_isSaving || _isUploadingImages)" />
+                            </label>
+                        </div>
+
+                        @if (_images.Count == 0)
+                        {
+                            <p class="small text-muted mb-0">No images attached to this product.</p>
+                        }
+                        else
+                        {
+                            <div class="row g-2">
+                                @for (var i = 0; i < _images.Count; i++)
+                                {
+                                    var index = i;
+                                    var img = _images[index];
+                                    <div class="col-6" @key="img.ImageUrl">
+                                        <div class="everyday-image-tile">
+                                            <img src="@ApiServices.ResolveAssetUrl(img.ImageUrl)" alt="Product image" />
+                                            <div class="d-flex flex-wrap gap-1 justify-content-between align-items-center">
+                                                <button type="button"
+                                                        class="btn btn-sm @(img.IsPrimary ? "btn-primary" : "everyday-btn-outline")"
+                                                        style="font-size: 0.72rem;"
+                                                        @onclick="() => SetPrimaryImage(index)">
+                                                    @(img.IsPrimary ? "Primary" : "Primary?")
+                                                </button>
+                                                <div class="btn-group btn-group-sm">
+                                                    <button type="button" class="btn everyday-btn-outline" disabled="@(index == 0)" @onclick="() => MoveImage(index, -1)">&uarr;</button>
+                                                    <button type="button" class="btn everyday-btn-outline" disabled="@(index == _images.Count - 1)" @onclick="() => MoveImage(index, 1)">&darr;</button>
+                                                    <button type="button" class="btn btn-outline-danger" @onclick="() => ConfirmRemoveImage(index)">&times;</button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </EditForm>
+    }
+</PermissionGate>
+
+<AppConfirmModal IsOpen="_imageIndexPendingRemove.HasValue"
+                 Title="Remove Image"
+                 Message="Are you sure you want to remove this image from the product?"
+                 ConfirmText="Remove"
+                 IsDanger="true"
+                 OnConfirm="ExecuteRemoveImage"
+                 OnCancel="() => _imageIndexPendingRemove = null" />
+
+<AppConfirmModal IsOpen="_pendingNavigationUrl is not null"
+                 Title="Unsaved Changes"
+                 Message="You have unsaved changes on this page. Leave without saving?"
+                 ConfirmText="Leave Page"
+                 IsDanger="true"
+                 OnConfirm="ConfirmLeavePage"
+                 OnCancel="() => _pendingNavigationUrl = null" />
+
+@code {
+    private const long MaxFileBytes = 5 * 1024 * 1024;
+
+    [Parameter]
+    public int ProductId { get; set; }
+
+    private EditProductForm _form = new();
+    private readonly List<CreateProductImageInputModel> _images = new();
+
+    private bool _isLoading = true;
+    private bool _notFound;
+    private bool _isSaving;
+    private bool _isUploadingImages;
+    private bool _hasOrderHistory;
+    private bool _isArchived;
+    private bool _hasUnsavedChanges;
+
+    private int? _imageIndexPendingRemove;
+    private string? _pendingNavigationUrl;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await ApiServices.GetProductDetailAsync(ProductId);
+        if (result.IsSuccess && result.Data is not null)
+        {
+            var p = result.Data.Product;
+            _hasOrderHistory = result.Data.HasOrderHistory;
+            _isArchived = p.IsArchived;
+            _form = new EditProductForm
+            {
+                ProductName = p.ProductName,
+                ProductCode = p.ProductCode ?? string.Empty,
+                Description = p.Description,
+                BasePrice = p.BasePrice,
+                IsActive = p.IsActive
+            };
+
+            foreach (var img in result.Data.Images)
+            {
+                _images.Add(new CreateProductImageInputModel
+                {
+                    ImageUrl = img.ImageUrl,
+                    IsPrimary = img.IsPrimary,
+                    DisplayOrder = img.DisplayOrder
+                });
+            }
+        }
+        else
+        {
+            _notFound = true;
+            Notifications.ShowError(result.Message);
+        }
+
+        _isLoading = false;
+    }
+
+    private void MarkDirty() => _hasUnsavedChanges = true;
+
+    private void HandleBeforeNavigationAsync(LocationChangingContext context)
+    {
+        if (_hasUnsavedChanges)
+        {
+            context.PreventNavigation();
+            _pendingNavigationUrl = context.TargetLocation;
+        }
+    }
+
+    private void ConfirmLeavePage()
+    {
+        var target = _pendingNavigationUrl;
+        _pendingNavigationUrl = null;
+        _hasUnsavedChanges = false;
+        if (!string.IsNullOrWhiteSpace(target))
+        {
+            Navigation.NavigateTo(target);
+        }
+    }
+
+    private async Task HandleImageUploadAsync(InputFileChangeEventArgs args)
+    {
+        _isUploadingImages = true;
+        foreach (var file in args.GetMultipleFiles(10))
+        {
+            if (file.Size > MaxFileBytes)
+            {
+                Notifications.ShowWarning($"'{file.Name}' exceeds 5 MB limit.");
+                continue;
+            }
+
+            await using var stream = file.OpenReadStream(MaxFileBytes);
+            var uploadResult = await ApiServices.UploadProductImageAsync(stream, file.Name, file.ContentType);
+            if (uploadResult.IsSuccess && uploadResult.Data is not null)
+            {
+                _images.Add(new CreateProductImageInputModel
+                {
+                    ImageUrl = uploadResult.Data.ImageUrl,
+                    IsPrimary = _images.Count == 0,
+                    DisplayOrder = _images.Count + 1
+                });
+                _hasUnsavedChanges = true;
+            }
+            else
+            {
+                Notifications.ShowError(uploadResult.Message);
+            }
+        }
+
+        _isUploadingImages = false;
+    }
+
+    private void SetPrimaryImage(int index)
+    {
+        for (var i = 0; i < _images.Count; i++)
+        {
+            _images[i].IsPrimary = i == index;
+        }
+        _hasUnsavedChanges = true;
+    }
+
+    private void MoveImage(int index, int delta)
+    {
+        var target = index + delta;
+        if (target < 0 || target >= _images.Count)
+        {
+            return;
+        }
+
+        (_images[index], _images[target]) = (_images[target], _images[index]);
+        for (var i = 0; i < _images.Count; i++)
+        {
+            _images[i].DisplayOrder = i + 1;
+        }
+        _hasUnsavedChanges = true;
+    }
+
+    private void ConfirmRemoveImage(int index) => _imageIndexPendingRemove = index;
+
+    private void ExecuteRemoveImage()
+    {
+        if (!_imageIndexPendingRemove.HasValue)
+        {
+            return;
+        }
+
+        var index = _imageIndexPendingRemove.Value;
+        _imageIndexPendingRemove = null;
+
+        if (index >= 0 && index < _images.Count)
+        {
+            var wasPrimary = _images[index].IsPrimary;
+            _images.RemoveAt(index);
+            if (wasPrimary && _images.Count > 0)
+            {
+                _images[0].IsPrimary = true;
+            }
+            _hasUnsavedChanges = true;
+        }
+    }
+
+    private async Task HandleUpdateAsync()
+    {
+        _isSaving = true;
+        var result = await ApiServices.UpdateProductAsync(new UpdateProductRequestModel
+        {
+            ProductId = ProductId,
+            ProductName = _form.ProductName.Trim(),
+            ProductCode = _form.ProductCode.Trim().ToUpperInvariant(),
+            Description = string.IsNullOrWhiteSpace(_form.Description) ? null : _form.Description.Trim(),
+            BasePrice = _form.BasePrice,
+            IsActive = _form.IsActive,
+            Images = _images
+        });
+        _isSaving = false;
+
+        if (result.IsSuccess)
+        {
+            _hasUnsavedChanges = false;
+            Notifications.ShowSuccess(result.Message);
+            Navigation.NavigateTo($"/admin/products/{ProductId}");
+        }
+        else
+        {
+            Notifications.ShowError(result.Message);
+        }
+    }
+
+    private sealed class EditProductForm
+    {
+        [Required(ErrorMessage = "Product name is required.")]
+        public string ProductName { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Product code is required.")]
+        [RegularExpression(@"^[A-Za-z0-9._-]+$", ErrorMessage = "Use English letters, numbers, '.', '_', or '-' without spaces.")]
+        public string ProductCode { get; set; } = string.Empty;
+
+        [Range(0, double.MaxValue, ErrorMessage = "Base price cannot be negative.")]
+        public decimal BasePrice { get; set; }
+
+        public string? Description { get; set; }
+
+        public bool IsActive { get; set; }
+    }
+}

@@ -1,0 +1,386 @@
+@page "/admin/permissions"
+@attribute [Authorize]
+@using System.Security.Claims
+@inject ApiServices ApiServices
+@inject CustomAuthenticationStateProvider AuthStateProvider
+@inject UiNotificationService Notifications
+
+<PageTitle>Permissions - EVERYDAY</PageTitle>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+    <div>
+        <h1 class="h3 fw-semibold mb-1">Permissions</h1>
+        <p class="text-muted mb-0">View your active permissions and manage role permission assignments.</p>
+    </div>
+    <button type="button"
+            class="btn everyday-btn-accent"
+            @onclick="RefreshMyPermissionsAsync"
+            disabled="@_isRefreshingMyPermissions">
+        @(_isRefreshingMyPermissions ? "Refreshing..." : "Refresh My Permissions")
+    </button>
+</div>
+
+<div class="everyday-card p-4 mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+            <h2 class="h5 fw-semibold mb-1">
+                My Assigned Permissions (@_myPermissions.Count)
+            </h2>
+            <p class="text-muted small mb-0">
+                Signed-in role:
+                <span class="badge everyday-role-badge ms-1">@(_myRoleName ?? "-")</span>
+            </p>
+        </div>
+    </div>
+
+    @if (_isLoadingMyPermissions)
+    {
+        <p class="mb-0">Loading your permissions...</p>
+    }
+    else if (_myPermissions.Count == 0)
+    {
+        <p class="text-muted mb-0">No permissions are currently assigned to your role.</p>
+    }
+    else
+    {
+        <div class="d-flex flex-wrap gap-2">
+            @foreach (var permissionCode in _myPermissions)
+            {
+                <span class="everyday-perm-chip">@permissionCode</span>
+            }
+        </div>
+    }
+</div>
+
+@if (_canViewRolePermissions)
+{
+    <div class="everyday-card p-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+            <div>
+                <h2 class="h5 fw-semibold mb-1">Role Permission Management</h2>
+                <p class="text-muted small mb-0">
+                    @(_canEditRolePermissions
+                        ? "Select a role below to grant or revoke permissions dynamically."
+                        : "Read-only view of permissions assigned to each role.")
+                </p>
+            </div>
+
+            @if (_canEditRolePermissions && _rolePermissions.Count > 0)
+            {
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="button"
+                            class="btn btn-sm everyday-btn-outline"
+                            disabled="@(_isLoadingMatrix || _isSavingMatrix)"
+                            @onclick="SelectAllPermissions">
+                        Select All
+                    </button>
+                    <button type="button"
+                            class="btn btn-sm everyday-btn-outline"
+                            disabled="@(_isLoadingMatrix || _isSavingMatrix)"
+                            @onclick="ClearOptionalPermissions">
+                        Clear Optional
+                    </button>
+                    <button type="button"
+                            class="btn btn-sm everyday-btn-accent px-3"
+                            disabled="@(_isLoadingMatrix || _isSavingMatrix)"
+                            @onclick="SaveRolePermissionsAsync">
+                        @(_isSavingMatrix ? "Saving..." : "Save Permissions")
+                    </button>
+                </div>
+            }
+        </div>
+
+        <div class="row g-3 align-items-end mb-4">
+            <div class="col-12 col-md-5">
+                <label class="form-label everyday-label" for="roleMatrixSelect">Select Role</label>
+                <select id="roleMatrixSelect"
+                        class="form-select everyday-input"
+                        value="@_selectedRoleId"
+                        disabled="@(_isLoadingMatrix || _isSavingMatrix)"
+                        @onchange="HandleRoleSelectionChangedAsync">
+                    @foreach (var role in _roles)
+                    {
+                        <option value="@role.RoleId">
+                            @role.RoleName @(role.IsAdminAccess ? "(Admin Portal)" : "(Customer)")
+                        </option>
+                    }
+                </select>
+            </div>
+
+            <div class="col-12 col-md-7">
+                @if (!string.IsNullOrWhiteSpace(_selectedRoleDescription))
+                {
+                    <div class="small text-muted">
+                        <strong>@_selectedRoleName:</strong> @_selectedRoleDescription
+                        <span class="ms-2 badge everyday-role-badge">@_selectedPermissionIds.Count selected</span>
+                    </div>
+                }
+            </div>
+        </div>
+
+        @if (_isLoadingMatrix)
+        {
+            <p class="mb-0">Loading role permissions...</p>
+        }
+        else if (_rolePermissions.Count == 0)
+        {
+            <p class="text-muted mb-0">No permissions available.</p>
+        }
+        else
+        {
+            <div class="row g-3">
+                @foreach (var moduleGroup in _rolePermissions.GroupBy(item => item.ModuleName).OrderBy(g => g.Key))
+                {
+                    <div class="col-12 col-md-6 col-xl-4">
+                        <div class="everyday-perm-module-card">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <h3 class="h6 fw-semibold mb-0">@moduleGroup.Key</h3>
+                                <span class="small text-muted">
+                                    @moduleGroup.Count(p => _selectedPermissionIds.Contains(p.PermissionId))/@moduleGroup.Count()
+                                </span>
+                            </div>
+
+                            <div class="d-flex flex-column gap-2">
+                                @foreach (var item in moduleGroup)
+                                {
+                                    var checkboxId = $"perm_{_selectedRoleId}_{item.PermissionId}";
+                                    var isChecked = _selectedPermissionIds.Contains(item.PermissionId);
+                                    var isLocked = IsProtectedAdminPermission(item.PermissionCode);
+
+                                    <div class="form-check">
+                                        <input id="@checkboxId"
+                                               type="checkbox"
+                                               class="form-check-input darker-border-checkbox"
+                                               checked="@isChecked"
+                                               disabled="@(!_canEditRolePermissions || _isSavingMatrix || isLocked)"
+                                               @onchange="args => TogglePermission(item.PermissionId, item.PermissionCode, args)" />
+                                        <label class="form-check-label d-block" for="@checkboxId">
+                                            <span class="d-block small fw-medium">@item.PermissionName</span>
+                                            <span class="text-muted" style="font-size: 0.75rem;">
+                                                @item.PermissionCode @(isLocked ? "(Required for Admin)" : string.Empty)
+                                            </span>
+                                        </label>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private static readonly HashSet<string> ProtectedAdminCodes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "DASHBOARD_VIEW",
+        "PERMISSION_VIEW",
+        "PERMISSION_EDIT"
+    };
+
+    private IReadOnlyList<string> _myPermissions = Array.Empty<string>();
+    private string? _myRoleName;
+    private bool _isLoadingMyPermissions = true;
+    private bool _isRefreshingMyPermissions;
+
+    private bool _canViewRolePermissions;
+    private bool _canEditRolePermissions;
+    private IReadOnlyList<RoleOptionModel> _roles = Array.Empty<RoleOptionModel>();
+    private IReadOnlyList<RolePermissionItemModel> _rolePermissions = Array.Empty<RolePermissionItemModel>();
+    private HashSet<int> _selectedPermissionIds = new();
+    private int _selectedRoleId;
+    private string _selectedRoleName = string.Empty;
+    private string? _selectedRoleDescription;
+    private bool _isLoadingMatrix;
+    private bool _isSavingMatrix;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await ApplyAuthClaimsAsync();
+        await LoadMyPermissionsAsync();
+
+        if (_canViewRolePermissions)
+        {
+            await LoadRoleMatrixAsync(0);
+        }
+    }
+
+    private async Task ApplyAuthClaimsAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+
+        _myRoleName = user.FindFirst(ClaimTypes.Role)?.Value;
+        _canEditRolePermissions = user.HasPermission("PERMISSION_EDIT");
+        _canViewRolePermissions = _canEditRolePermissions || user.HasPermission("PERMISSION_VIEW");
+    }
+
+    private async Task LoadMyPermissionsAsync()
+    {
+        _isLoadingMyPermissions = true;
+
+        var result = await ApiServices.GetPermissionsAsync();
+        if (result.IsSuccess && result.Data is not null)
+        {
+            _myRoleName = result.Data.RoleName;
+            _myPermissions = result.Data.Permissions;
+        }
+        else
+        {
+            Notifications.ShowError(result.Message);
+        }
+
+        _isLoadingMyPermissions = false;
+    }
+
+    private async Task RefreshMyPermissionsAsync()
+    {
+        _isRefreshingMyPermissions = true;
+
+        var refreshed = await AuthStateProvider.RefreshPermissionsAsync();
+        if (refreshed)
+        {
+            await ApplyAuthClaimsAsync();
+            await LoadMyPermissionsAsync();
+
+            if (_canViewRolePermissions && _roles.Count == 0)
+            {
+                await LoadRoleMatrixAsync(0);
+            }
+
+            Notifications.ShowSuccess("Your active permissions were refreshed from the server.");
+        }
+        else
+        {
+            Notifications.ShowError("Your session is no longer valid. Please sign in again.");
+        }
+
+        _isRefreshingMyPermissions = false;
+    }
+
+    private async Task LoadRoleMatrixAsync(int roleId)
+    {
+        _isLoadingMatrix = true;
+
+        var result = await ApiServices.GetRolePermissionsAsync(new GetRolePermissionsRequestModel
+        {
+            RoleId = roleId
+        });
+
+        if (result.IsSuccess && result.Data is not null)
+        {
+            _roles = result.Data.Roles;
+            _selectedRoleId = result.Data.SelectedRoleId;
+            _selectedRoleName = result.Data.SelectedRoleName;
+            _selectedRoleDescription = result.Data.SelectedRoleDescription;
+            _rolePermissions = result.Data.Permissions;
+            _selectedPermissionIds = _rolePermissions
+                .Where(item => item.IsAssigned)
+                .Select(item => item.PermissionId)
+                .ToHashSet();
+        }
+        else
+        {
+            Notifications.ShowError(result.Message);
+        }
+
+        _isLoadingMatrix = false;
+    }
+
+    private async Task HandleRoleSelectionChangedAsync(ChangeEventArgs args)
+    {
+        if (int.TryParse(args.Value?.ToString(), out var roleId) && roleId > 0 && roleId != _selectedRoleId)
+        {
+            await LoadRoleMatrixAsync(roleId);
+        }
+    }
+
+    private bool IsProtectedAdminPermission(string permissionCode)
+    {
+        return string.Equals(_selectedRoleName, "Admin", StringComparison.OrdinalIgnoreCase)
+               && ProtectedAdminCodes.Contains(permissionCode);
+    }
+
+    private void TogglePermission(int permissionId, string permissionCode, ChangeEventArgs args)
+    {
+        if (!_canEditRolePermissions || IsProtectedAdminPermission(permissionCode))
+        {
+            return;
+        }
+
+        var shouldSelect = args.Value is bool flag && flag;
+        if (shouldSelect)
+        {
+            _selectedPermissionIds.Add(permissionId);
+        }
+        else
+        {
+            _selectedPermissionIds.Remove(permissionId);
+        }
+    }
+
+    private void SelectAllPermissions()
+    {
+        if (!_canEditRolePermissions)
+        {
+            return;
+        }
+
+        _selectedPermissionIds = _rolePermissions
+            .Select(item => item.PermissionId)
+            .ToHashSet();
+    }
+
+    private void ClearOptionalPermissions()
+    {
+        if (!_canEditRolePermissions)
+        {
+            return;
+        }
+
+        _selectedPermissionIds = _rolePermissions
+            .Where(item => IsProtectedAdminPermission(item.PermissionCode))
+            .Select(item => item.PermissionId)
+            .ToHashSet();
+    }
+
+    private async Task SaveRolePermissionsAsync()
+    {
+        if (!_canEditRolePermissions || _selectedRoleId <= 0)
+        {
+            return;
+        }
+
+        _isSavingMatrix = true;
+
+        var result = await ApiServices.UpdateRolePermissionsAsync(new UpdateRolePermissionsRequestModel
+        {
+            RoleId = _selectedRoleId,
+            PermissionIds = _selectedPermissionIds.OrderBy(id => id).ToArray()
+        });
+
+        if (result.IsSuccess)
+        {
+            Notifications.ShowSuccess(result.Message);
+
+            if (string.Equals(_selectedRoleName, _myRoleName, StringComparison.OrdinalIgnoreCase))
+            {
+                await AuthStateProvider.RefreshPermissionsAsync();
+                await ApplyAuthClaimsAsync();
+                await LoadMyPermissionsAsync();
+            }
+
+            if (_canViewRolePermissions)
+            {
+                await LoadRoleMatrixAsync(_selectedRoleId);
+            }
+        }
+        else
+        {
+            Notifications.ShowError(result.Message);
+        }
+
+        _isSavingMatrix = false;
+    }
+}

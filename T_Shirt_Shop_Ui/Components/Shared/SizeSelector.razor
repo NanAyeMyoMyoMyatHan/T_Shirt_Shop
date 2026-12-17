@@ -1,0 +1,98 @@
+@namespace T_Shirt_Shop_Ui.Components.Shared
+@inject ApiServices ApiServices
+@inject UiNotificationService Notifications
+
+<div>
+    <label class="form-label everyday-label">Sizes</label>
+
+    @if (_isLoading)
+    {
+        <p class="small text-muted mb-0">Loading sizes...</p>
+    }
+    else if (Sizes.Count == 0)
+    {
+        <p class="small text-muted mb-0">No sizes configured in the database.</p>
+    }
+    else
+    {
+        <div class="d-flex flex-wrap gap-2">
+            @foreach (var size in Sizes)
+            {
+                var isSelected = SelectedSizeIds.Contains(size.SizeId);
+                <button type="button"
+                        class="everyday-chip-btn @(isSelected ? "selected" : string.Empty)"
+                        disabled="@IsDisabled"
+                        @onclick="() => ToggleSizeAsync(size.SizeId)">
+                    <span>@size.SizeName</span>
+                </button>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public IReadOnlyList<SizeResponseModel> Sizes { get; set; } = Array.Empty<SizeResponseModel>();
+
+    [Parameter]
+    public EventCallback<IReadOnlyList<SizeResponseModel>> SizesChanged { get; set; }
+
+    [Parameter]
+    public HashSet<int> SelectedSizeIds { get; set; } = new();
+
+    [Parameter]
+    public EventCallback<HashSet<int>> SelectedSizeIdsChanged { get; set; }
+
+    [Parameter]
+    public bool IsDisabled { get; set; }
+
+    private bool _isLoading;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Sizes.Count == 0)
+        {
+            await LoadSizesAsync();
+        }
+    }
+
+    private async Task LoadSizesAsync()
+    {
+        _isLoading = true;
+        var result = await ApiServices.GetSizesAsync();
+        if (result.IsSuccess && result.Data is not null)
+        {
+            Sizes = result.Data.Sizes;
+            if (SizesChanged.HasDelegate)
+            {
+                await SizesChanged.InvokeAsync(Sizes);
+            }
+        }
+        else
+        {
+            Notifications.ShowError(result.Message);
+        }
+
+        _isLoading = false;
+    }
+
+    private async Task ToggleSizeAsync(int sizeId)
+    {
+        if (IsDisabled)
+        {
+            return;
+        }
+
+        var updated = new HashSet<int>(SelectedSizeIds);
+        if (!updated.Add(sizeId))
+        {
+            updated.Remove(sizeId);
+        }
+
+        SelectedSizeIds = updated;
+        if (SelectedSizeIdsChanged.HasDelegate)
+        {
+            await SelectedSizeIdsChanged.InvokeAsync(updated);
+        }
+    }
+}

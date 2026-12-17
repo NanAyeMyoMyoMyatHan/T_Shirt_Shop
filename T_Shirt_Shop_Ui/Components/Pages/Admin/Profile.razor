@@ -1,0 +1,120 @@
+@page "/admin/profile"
+@attribute [Authorize]
+@inject ApiServices ApiServices
+@inject UiNotificationService Notifications
+
+<PageTitle>Admin Profile - EVERYDAY</PageTitle>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+    <div>
+        <h1 class="h3 fw-semibold mb-1">Profile</h1>
+        <p class="text-muted mb-0">View your signed-in account and role details.</p>
+    </div>
+    <button type="button"
+            class="btn everyday-btn-outline"
+            @onclick="ReloadProfileAsync"
+            disabled="@_isLoading">
+        @(_isLoading ? "Loading..." : "Refresh Profile")
+    </button>
+</div>
+
+@if (_isLoading)
+{
+    <div class="everyday-card p-4">Loading profile...</div>
+}
+else if (_currentAdmin is null)
+{
+    <div class="everyday-card p-4 text-muted">Unable to load your profile details.</div>
+}
+else
+{
+    <div class="row g-3">
+        <div class="col-12 col-lg-7">
+            <div class="everyday-card p-4 h-100">
+                <h2 class="h5 fw-semibold mb-3">Account Information</h2>
+                <dl class="row mb-0 gy-2">
+                    <dt class="col-sm-4">Full Name</dt>
+                    <dd class="col-sm-8">@_currentAdmin.User.FullName</dd>
+
+                    <dt class="col-sm-4">Username</dt>
+                    <dd class="col-sm-8">@_currentAdmin.User.Username</dd>
+
+                    <dt class="col-sm-4">Email</dt>
+                    <dd class="col-sm-8">@_currentAdmin.User.Email</dd>
+
+                    <dt class="col-sm-4">Phone</dt>
+                    <dd class="col-sm-8">@(string.IsNullOrWhiteSpace(_currentAdmin.User.Phone) ? "-" : _currentAdmin.User.Phone)</dd>
+
+                    <dt class="col-sm-4">Account Status</dt>
+                    <dd class="col-sm-8">
+                        <span class="badge @(_currentAdmin.User.IsActive ? "bg-success" : "bg-secondary")">
+                            @(_currentAdmin.User.IsActive ? "Active" : "Disabled")
+                        </span>
+                    </dd>
+                </dl>
+            </div>
+        </div>
+
+        <div class="col-12 col-lg-5">
+            <div class="everyday-card p-4 h-100">
+                <h2 class="h5 fw-semibold mb-3">Assigned Role</h2>
+                <dl class="row mb-0 gy-2">
+                    <dt class="col-sm-5">Role</dt>
+                    <dd class="col-sm-7">
+                        <span class="badge everyday-role-badge">@_currentAdmin.Role.RoleName</span>
+                    </dd>
+
+                    <dt class="col-sm-5">Portal Access</dt>
+                    <dd class="col-sm-7">@(_currentAdmin.Role.IsAdminAccess ? "Admin Portal" : "Storefront")</dd>
+
+                    <dt class="col-sm-5">Permissions</dt>
+                    <dd class="col-sm-7">
+                        @_currentAdmin.Permissions.Count active
+                        (<a href="/admin/permissions">View</a>)
+                    </dd>
+
+                    <dt class="col-sm-5">Description</dt>
+                    <dd class="col-sm-7">
+                        @(string.IsNullOrWhiteSpace(_currentAdmin.Role.Description) ? "-" : _currentAdmin.Role.Description)
+                    </dd>
+                </dl>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private GetCurrentAdminResponseModel? _currentAdmin;
+    private bool _isLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadProfileAsync(notifySuccess: false);
+    }
+
+    private Task ReloadProfileAsync()
+    {
+        return LoadProfileAsync(notifySuccess: true);
+    }
+
+    private async Task LoadProfileAsync(bool notifySuccess)
+    {
+        _isLoading = true;
+
+        var result = await ApiServices.GetCurrentAdminAsync();
+        if (result.IsSuccess && result.Data is not null)
+        {
+            _currentAdmin = result.Data;
+            if (notifySuccess)
+            {
+                Notifications.ShowInfo("Profile information refreshed.");
+            }
+        }
+        else
+        {
+            Notifications.ShowError(result.Message);
+        }
+
+        _isLoading = false;
+    }
+}

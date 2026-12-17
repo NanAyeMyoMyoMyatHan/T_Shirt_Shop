@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Components.Authorization;
 using Serilog;
+using T_Shirt_Shop_Shared.Notifications;
 using T_Shirt_Shop_Ui.API;
 using T_Shirt_Shop_Ui.Components;
 using T_Shirt_Shop_Ui.Services;
@@ -39,6 +40,7 @@ try
     builder.Services.AddHttpContextAccessor();
     builder.Services.AddSingleton<AuthSessionStore>();
     builder.Services.AddScoped<CircuitSessionAccessor>();
+    builder.Services.AddScoped<UiNotificationService>();
     builder.Services.AddScoped<ApiServices>();
 
     builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
