@@ -1,5 +1,9 @@
 namespace T_Shirt_Shop_Model.Features.Colors;
 
+public sealed class GetColorsRequestModel
+{
+}
+
 public sealed class CreateColorRequestModel
 {
     public string ColorName { get; set; } = string.Empty;
@@ -26,8 +30,11 @@ public class ColorResponseModel
     public DateTime CreatedAt { get; set; }
 }
 
+public sealed class GetColorsResponseModel
+{
+    public IReadOnlyList<ColorResponseModel> Colors { get; set; } = Array.Empty<ColorResponseModel>();
+}
+
 public sealed class CreateColorResponseModel : ColorResponseModel { }
 public sealed class GetColorResponseModel : ColorResponseModel { }
 public sealed class UpdateColorResponseModel : ColorResponseModel { }
-
-

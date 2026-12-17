@@ -1,7 +1,14 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using T_Shirt_Shop_Domain.Features.Admin.Auth;
+using T_Shirt_Shop_Domain.Features.Admin.Color;
 using T_Shirt_Shop_Domain.Features.Admin.Dashboard;
+using T_Shirt_Shop_Domain.Features.Admin.Inventory;
+using T_Shirt_Shop_Domain.Features.Admin.Order;
+using T_Shirt_Shop_Domain.Features.Admin.Permissions;
+using T_Shirt_Shop_Domain.Features.Admin.Product;
+using T_Shirt_Shop_Domain.Features.Admin.ProductVariant;
+using T_Shirt_Shop_Domain.Features.Admin.Size;
 using T_Shirt_Shop_Domain.Features.Admin.User;
 
 namespace T_Shirt_Shop_Domain;
@@ -16,5 +23,24 @@ public static class FeatureManager
         builder.Services.AddScoped<IAuthService, AuthService>();
         builder.Services.AddScoped<AuthValidationPolicy>();
         builder.Services.AddScoped<IAdminDashboardService, AdminDashboardService>();
+
+        builder.Services.AddScoped<IPermissionManagementService, PermissionManagementService>();
+        builder.Services.AddScoped<PermissionValidationPolicy>();
+
+        builder.Services.AddScoped<IProductService, ProductService>();
+        builder.Services.AddScoped<ProductValidationPolicy>();
+
+        builder.Services.AddScoped<IColorService, ColorService>();
+        builder.Services.AddScoped<ColorValidationPolicy>();
+
+        builder.Services.AddScoped<ISizeService, SizeService>();
+
+        builder.Services.AddScoped<IProductVariantService, ProductVariantService>();
+        builder.Services.AddScoped<ProductVariantValidationPolicy>();
+
+        builder.Services.AddScoped<IInventoryService, InventoryService>();
+        builder.Services.AddScoped<InventoryValidationPolicy>();
+
+        builder.Services.AddScoped<IOrderStockService, OrderStockService>();
     }
 }

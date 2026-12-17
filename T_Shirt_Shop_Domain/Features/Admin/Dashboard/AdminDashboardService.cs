@@ -28,19 +28,15 @@ public sealed class AdminDashboardService : IAdminDashboardService
         {
             _logger.LogInformation("[T_Shirt_Shop_Domain] GetSummaryAsync => Loading admin dashboard summary.");
 
-            var totalUsers = await _database.TblUsers.AsNoTracking().CountAsync(u => !u.IsDeleted, cancellationToken);
-            var totalProducts = await _database.TblProducts.AsNoTracking().CountAsync(p => !p.IsDeleted, cancellationToken);
-            var totalOrders = await _database.TblOrders.AsNoTracking().CountAsync(cancellationToken);
-            var pendingPayments = await _database.TblPayments
-                .AsNoTracking()
-                .CountAsync(p => p.PaymentStatus == "Pending", cancellationToken);
+            var summaryRecords = await _database.Database
+                .SqlQuery<DashboardSummaryRecord>($"EXEC dbo.sp_GetAdminDashboardSummary")
+                .ToListAsync(cancellationToken);
+
+            var summary = summaryRecords.FirstOrDefault();
 
             var response = new GetAdminDashboardResponseModel
             {
-                TotalUsers = totalUsers,
-                TotalProducts = totalProducts,
-                TotalOrders = totalOrders,
-                PendingPayments = pendingPayments,
+                TotalOrders = summary?.TotalOrders ?? 0,
                 LoadedAt = DateTime.UtcNow
             };
 
@@ -51,5 +47,10 @@ public sealed class AdminDashboardService : IAdminDashboardService
             _logger.LogError(exception, "[T_Shirt_Shop_Domain] GetSummaryAsync => Failed to load dashboard summary.");
             return Result<GetAdminDashboardResponseModel>.SystemError("Could not load dashboard summary.");
         }
+    }
+
+    private sealed class DashboardSummaryRecord
+    {
+        public int TotalOrders { get; set; }
     }
 }

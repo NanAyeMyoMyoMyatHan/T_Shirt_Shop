@@ -12,9 +12,9 @@ public interface IUserService
 
     Task<Result<GetUserResponseModel>> GetUserAsync(GetUserRequestModel request);
 
-    Task<Result<UpdateUserResponseModel>> UpdateUserAsync(UpdateUserRequestModel request);
+    Task<Result<UpdateUserResponseModel>> UpdateUserAsync(UpdateUserRequestModel request, int actingUserId = 0);
 
-    Task<Result<DeleteUserResponseModel>> DeleteUserAsync(DeleteUserRequestModel request);
+    Task<Result<DeleteUserResponseModel>> DeleteUserAsync(DeleteUserRequestModel request, int actingUserId = 0);
 
     Task<Result<GetUsersPagedListResponseModel>> GetUsersPagedListAsync(GetUsersPagedListRequestModel request);
 
@@ -144,7 +144,9 @@ public sealed class UserServices : IUserService
         }
     }
 
-    public async Task<Result<UpdateUserResponseModel>> UpdateUserAsync(UpdateUserRequestModel request)
+    public async Task<Result<UpdateUserResponseModel>> UpdateUserAsync(
+        UpdateUserRequestModel request,
+        int actingUserId = 0)
     {
         try
         {
@@ -161,6 +163,38 @@ public sealed class UserServices : IUserService
                 return Result<UpdateUserResponseModel>.NotFoundError("User was not found.");
             }
 
+            var requestedRole = request.Role.Trim();
+            var roleEntity = await _database.TblRoles
+                .AsNoTracking()
+                .FirstOrDefaultAsync(role => !role.IsDeleted && role.IsActive && role.RoleName == requestedRole);
+
+            if (roleEntity is null)
+            {
+                return Result<UpdateUserResponseModel>.ValidationError("Selected role is invalid or inactive.");
+            }
+
+            var username = string.IsNullOrWhiteSpace(request.Username) ? null : request.Username.Trim();
+            if (roleEntity.IsAdminAccess && string.IsNullOrWhiteSpace(username))
+            {
+                return Result<UpdateUserResponseModel>.ValidationError(
+                    "Username is required for roles with admin portal access.");
+            }
+
+            if (actingUserId > 0 && user.UserId == actingUserId)
+            {
+                if (!request.IsActive)
+                {
+                    return Result<UpdateUserResponseModel>.ValidationError(
+                        "You cannot disable your own signed-in account.");
+                }
+
+                if (!roleEntity.IsAdminAccess)
+                {
+                    return Result<UpdateUserResponseModel>.ValidationError(
+                        "You cannot remove admin portal access from your own signed-in account.");
+                }
+            }
+
             var email = request.Email.Trim();
             var emailExists = await _database.TblUsers.AnyAsync(item =>
                 item.UserId != request.UserId && !item.IsDeleted && item.Email == email);
@@ -169,16 +203,30 @@ public sealed class UserServices : IUserService
                 return Result<UpdateUserResponseModel>.ConflictValidationError("This email is already used by another user.");
             }
 
+            if (!string.IsNullOrWhiteSpace(username))
+            {
+                var usernameExists = await _database.TblUsers.AnyAsync(item =>
+                    item.UserId != request.UserId && !item.IsDeleted && item.Username == username);
+                if (usernameExists)
+                {
+                    return Result<UpdateUserResponseModel>.ConflictValidationError("This username is already taken.");
+                }
+            }
+
             user.FullName = request.FullName.Trim();
+            user.Username = username;
             user.Email = email;
             user.Phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim();
+            user.Role = roleEntity.RoleName;
+            user.IsActive = request.IsActive;
             user.UpdatedAt = DateTime.UtcNow;
 
             await _database.SaveChangesAsync();
 
             _logger.LogInformation(
-                "[T_Shirt_Shop_Domain] UpdateUserAsync => User updated successfully. UserId={UserId}",
-                user.UserId);
+                "[T_Shirt_Shop_Domain] UpdateUserAsync => User updated successfully. UserId={UserId}, Role={Role}",
+                user.UserId,
+                user.Role);
 
             return Result<UpdateUserResponseModel>.Success(
                 ToResponse<UpdateUserResponseModel>(user),
@@ -194,7 +242,9 @@ public sealed class UserServices : IUserService
         }
     }
 
-    public async Task<Result<DeleteUserResponseModel>> DeleteUserAsync(DeleteUserRequestModel request)
+    public async Task<Result<DeleteUserResponseModel>> DeleteUserAsync(
+        DeleteUserRequestModel request,
+        int actingUserId = 0)
     {
         try
         {
@@ -202,6 +252,12 @@ public sealed class UserServices : IUserService
             if (!validation.IsSuccess)
             {
                 return Result<DeleteUserResponseModel>.ValidationError(validation.Message);
+            }
+
+            if (actingUserId > 0 && request.UserId == actingUserId)
+            {
+                return Result<DeleteUserResponseModel>.ValidationError(
+                    "You cannot delete your own signed-in account.");
             }
 
             var user = await _database.TblUsers
@@ -214,6 +270,7 @@ public sealed class UserServices : IUserService
             user.IsDeleted = true;
             user.IsActive = false;
             user.DeletedAt = DateTime.UtcNow;
+            user.DeletedBy = actingUserId > 0 ? actingUserId : null;
             user.UpdatedAt = DateTime.UtcNow;
             await _database.SaveChangesAsync();
 
@@ -245,7 +302,6 @@ public sealed class UserServices : IUserService
                 return Result<GetUsersPagedListResponseModel>.ValidationError(pageSizeValidation.Message);
             }
 
-            var pageNo = request.PageNo.NormalizePageNo();
             var query = _database.TblUsers.AsNoTracking().Where(user => !user.IsDeleted);
 
             if (!string.IsNullOrWhiteSpace(request.SearchTerm))
@@ -264,6 +320,7 @@ public sealed class UserServices : IUserService
             }
 
             var totalCount = await query.CountAsync();
+            var pageNo = request.PageNo.ClampPageNo(totalCount, request.PageSize);
             var items = await query
                 .OrderByDescending(user => user.CreatedAt)
                 .ThenBy(user => user.UserId)

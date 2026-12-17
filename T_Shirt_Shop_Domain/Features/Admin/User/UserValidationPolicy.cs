@@ -22,37 +22,21 @@ public sealed partial class UserValidationPolicy
                 return Result<bool>.ValidationError("User details were not provided.");
             }
 
-            var fullName = request.FullName?.Trim();
-            if (string.IsNullOrWhiteSpace(fullName) || !AllowedFullNamePattern().IsMatch(fullName))
-            {
-                return Result<bool>.ValidationError("Full name is required and must contain English letters only.");
-            }
+            var commonValidation = ValidateCommonFields(
+                request.FullName,
+                request.Username,
+                request.Email,
+                request.Phone,
+                request.Role);
 
-            if (!string.IsNullOrWhiteSpace(request.Username)
-                && !AllowedUsernamePattern().IsMatch(request.Username.Trim()))
+            if (!commonValidation.IsSuccess)
             {
-                return Result<bool>.ValidationError(
-                    "Username must contain only English letters, numbers, or . _ @ - without spaces.");
-            }
-
-            if (!IsValidEmail(request.Email?.Trim()))
-            {
-                return Result<bool>.ValidationError("Enter a valid email address.");
+                return commonValidation;
             }
 
             if (string.IsNullOrWhiteSpace(request.Password))
             {
                 return Result<bool>.ValidationError("Password is required.");
-            }
-
-            if (!IsValidPhone(request.Phone?.Trim()))
-            {
-                return Result<bool>.ValidationError("Phone number must contain digits only.");
-            }
-
-            if (string.IsNullOrWhiteSpace(request.Role))
-            {
-                return Result<bool>.ValidationError("Please select a role.");
             }
 
             return Result<bool>.Success(true);
@@ -72,23 +56,12 @@ public sealed partial class UserValidationPolicy
                 return Result<bool>.ValidationError("User ID must be a positive number.");
             }
 
-            var fullName = request.FullName?.Trim();
-            if (string.IsNullOrWhiteSpace(fullName) || !AllowedFullNamePattern().IsMatch(fullName))
-            {
-                return Result<bool>.ValidationError("Full name is required and must contain English letters only.");
-            }
-
-            if (!IsValidEmail(request.Email?.Trim()))
-            {
-                return Result<bool>.ValidationError("Enter a valid email address.");
-            }
-
-            if (!IsValidPhone(request.Phone?.Trim()))
-            {
-                return Result<bool>.ValidationError("Phone number must contain digits only.");
-            }
-
-            return Result<bool>.Success(true);
+            return ValidateCommonFields(
+                request.FullName,
+                request.Username,
+                request.Email,
+                request.Phone,
+                request.Role);
         }
         catch
         {
@@ -101,6 +74,43 @@ public sealed partial class UserValidationPolicy
         return userId > 0
             ? Result<bool>.Success(true)
             : Result<bool>.ValidationError("User ID must be a positive number.");
+    }
+
+    private static Result<bool> ValidateCommonFields(
+        string? fullName,
+        string? username,
+        string? email,
+        string? phone,
+        string? role)
+    {
+        var trimmedName = fullName?.Trim();
+        if (string.IsNullOrWhiteSpace(trimmedName) || !AllowedFullNamePattern().IsMatch(trimmedName))
+        {
+            return Result<bool>.ValidationError("Full name is required and must contain English letters only.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(username) && !AllowedUsernamePattern().IsMatch(username.Trim()))
+        {
+            return Result<bool>.ValidationError(
+                "Username must contain only English letters, numbers, or . _ @ - without spaces.");
+        }
+
+        if (!IsValidEmail(email?.Trim()))
+        {
+            return Result<bool>.ValidationError("Enter a valid email address.");
+        }
+
+        if (!IsValidPhone(phone?.Trim()))
+        {
+            return Result<bool>.ValidationError("Phone number must contain digits only.");
+        }
+
+        if (string.IsNullOrWhiteSpace(role))
+        {
+            return Result<bool>.ValidationError("Please select a role.");
+        }
+
+        return Result<bool>.Success(true);
     }
 
     private static bool IsValidEmail(string? email)

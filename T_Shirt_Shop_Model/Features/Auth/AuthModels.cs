@@ -95,13 +95,7 @@ public sealed class GetAdminDashboardRequestModel
 
 public sealed class GetAdminDashboardResponseModel
 {
-    public int TotalUsers { get; set; }
-
-    public int TotalProducts { get; set; }
-
     public int TotalOrders { get; set; }
-
-    public int PendingPayments { get; set; }
 
     public DateTime LoadedAt { get; set; }
 }
