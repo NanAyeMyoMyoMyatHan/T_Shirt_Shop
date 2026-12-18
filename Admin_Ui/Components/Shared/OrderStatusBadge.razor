@@ -1,0 +1,23 @@
+@namespace Admin_Ui.Components.Shared
+@using Admin_Model.Features.Orders
+
+<span class="everyday-status-badge @GetBadgeClass()">@Status</span>
+
+@code {
+    [Parameter]
+    public string Status { get; set; } = string.Empty;
+
+    private string GetBadgeClass()
+    {
+        return Status switch
+        {
+            OrderStatuses.Pending => "everyday-status-low",
+            OrderStatuses.Confirmed => "everyday-status-inactive",
+            OrderStatuses.Processing => "everyday-status-inactive",
+            OrderStatuses.Shipped => "everyday-status-active",
+            OrderStatuses.Delivered => "everyday-status-active",
+            OrderStatuses.Cancelled => "everyday-status-out",
+            _ => "everyday-status-inactive"
+        };
+    }
+}

@@ -1,19 +1,23 @@
 <Solution>
   <Folder Name="/Backend/">
-    <Project Path="Backend/T_Shirt_Shop_Api/T_Shirt_Shop_Api.csproj" />
+    <Project Path="Backend/Admin_Api/Admin_Api.csproj" />
+    <Project Path="Backend/Customer_Api/Customer_Api.csproj" />
   </Folder>
   <Folder Name="/Backend/Domain/">
-    <Project Path="T_Shirt_Shop_Domain/T_Shirt_Shop_Domain.csproj" />
-    <Project Path="T_Shirt_Shop_Domain_Test/T_Shirt_Shop_Domain_Test.csproj" />
+    <Project Path="Admin_Domain/Admin_Domain.csproj" />
+    <Project Path="Admin_Domain_Test/Admin_Domain_Test.csproj" />
+    <Project Path="Customer_Domain/Customer_Domain.csproj" />
+    <Project Path="Customer_Domain_Test/Customer_Domain_Test.csproj" />
   </Folder>
   <Folder Name="/Common/">
     <Project Path="T_Shirt_Shop_Database/T_Shirt_Shop_Database.csproj" />
   </Folder>
   <Folder Name="/FrontEnd/">
-    <Project Path="T_Shirt_Shop_Ui/T_Shirt_Shop_Ui.csproj" />
+    <Project Path="Admin_Ui/Admin_Ui.csproj" />
+    <Project Path="Customer_Ui/Customer_Ui.csproj" />
   </Folder>
   <Folder Name="/Shared/">
-    <Project Path="T_Shirt_Shop_Model/T_Shirt_Shop_Model.csproj" />
+    <Project Path="Admin_Model/Admin_Model.csproj" />
     <Project Path="T_Shirt_Shop_Shared/T_Shirt_Shop_Shared.csproj" />
   </Folder>
 </Solution>

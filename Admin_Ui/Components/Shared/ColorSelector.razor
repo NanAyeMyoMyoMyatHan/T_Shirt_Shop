@@ -1,0 +1,318 @@
+@namespace Admin_Ui.Components.Shared
+@using System.Text.RegularExpressions
+@inject ApiServices ApiServices
+@inject UiNotificationService Notifications
+
+<div>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+        <label class="form-label everyday-label mb-0">Colors</label>
+        @if (AllowCreate)
+        {
+            <button type="button"
+                    class="btn btn-sm everyday-btn-outline"
+                    disabled="@IsDisabled"
+                    @onclick="OpenCreateColorModal">
+                + Add Colors
+            </button>
+        }
+    </div>
+
+    @if (_isLoading)
+    {
+        <p class="small text-muted mb-0">Loading colors...</p>
+    }
+    else if (Colors.Count == 0)
+    {
+        <p class="small text-muted mb-0">No colors found yet. Click "+ Add Colors" to create one or more.</p>
+    }
+    else
+    {
+        <div class="d-flex flex-wrap gap-2">
+            @foreach (var color in Colors)
+            {
+                var isSelected = SelectedColorIds.Contains(color.ColorId);
+                <button type="button"
+                        class="everyday-chip-btn @(isSelected ? "selected" : string.Empty)"
+                        disabled="@IsDisabled"
+                        @onclick="() => ToggleColorAsync(color.ColorId)">
+                    <span class="everyday-color-swatch" style="background-color: @(string.IsNullOrWhiteSpace(color.ColorCode) ? "#292A26" : color.ColorCode);"></span>
+                    <span>@color.ColorName</span>
+                </button>
+            }
+        </div>
+    }
+</div>
+
+<AppModal IsOpen="_isCreateModalOpen"
+          Title="Add Colors"
+          Subtitle="Pick one or more colors — the color name appears automatically when you select a color."
+          Size="AppModalSize.Medium"
+          IsBusy="_isSavingColors"
+          OnClose="CloseCreateModal">
+    <ChildContent>
+        <div class="d-flex flex-column gap-2 mb-3">
+            @for (var i = 0; i < _draftColors.Count; i++)
+            {
+                var idx = i;
+                var row = _draftColors[idx];
+                <div class="p-2 rounded border d-flex flex-wrap align-items-center gap-2"
+                     style="background-color: var(--color-main-background);"
+                     @key="row.Key">
+                    <input type="color"
+                           class="form-control form-control-color"
+                           title="Pick color"
+                           value="@GetSafeHex(row.ColorCode)"
+                           disabled="@_isSavingColors"
+                           @onchange="args => HandlePickerChanged(row, args)" />
+
+                    <input type="text"
+                           class="form-control form-control-sm everyday-input"
+                           style="width: 105px;"
+                           placeholder="#292A26"
+                           value="@row.ColorCode"
+                           disabled="@_isSavingColors"
+                           @onchange="args => HandleHexInputChanged(row, args)" />
+
+                    <input type="text"
+                           class="form-control form-control-sm everyday-input flex-grow-1"
+                           style="min-width: 150px;"
+                           placeholder="Color name (auto-filled)"
+                           @bind="row.ColorName"
+                           disabled="@_isSavingColors" />
+
+                    <button type="button"
+                            class="btn btn-sm btn-outline-danger"
+                            disabled="@(_isSavingColors || _draftColors.Count == 1)"
+                            title="Remove row"
+                            @onclick="() => _draftColors.RemoveAt(idx)">
+                        &times;
+                    </button>
+                </div>
+            }
+        </div>
+
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <button type="button"
+                    class="btn btn-sm everyday-btn-outline"
+                    disabled="@_isSavingColors"
+                    @onclick="AddDraftColorRow">
+                + Add Another Color
+            </button>
+
+            <div class="d-flex gap-2">
+                <button type="button"
+                        class="btn everyday-btn-outline"
+                        disabled="@_isSavingColors"
+                        @onclick="CloseCreateModal">
+                    Cancel
+                </button>
+                <button type="button"
+                        class="btn everyday-btn-accent"
+                        disabled="@_isSavingColors"
+                        @onclick="HandleSaveColorsAsync">
+                    @(_isSavingColors ? "Saving..." : $"Save {_draftColors.Count} Color(s)")
+                </button>
+            </div>
+        </div>
+    </ChildContent>
+</AppModal>
+
+@code {
+    private static readonly Regex HexRegex = new(@"^#[0-9A-Fa-f]{6}$", RegexOptions.Compiled);
+
+    [Parameter]
+    public IReadOnlyList<ColorResponseModel> Colors { get; set; } = Array.Empty<ColorResponseModel>();
+
+    [Parameter]
+    public EventCallback<IReadOnlyList<ColorResponseModel>> ColorsChanged { get; set; }
+
+    [Parameter]
+    public HashSet<int> SelectedColorIds { get; set; } = new();
+
+    [Parameter]
+    public EventCallback<HashSet<int>> SelectedColorIdsChanged { get; set; }
+
+    [Parameter]
+    public bool AllowCreate { get; set; } = true;
+
+    [Parameter]
+    public bool IsDisabled { get; set; }
+
+    private bool _isLoading;
+    private bool _isCreateModalOpen;
+    private bool _isSavingColors;
+    private readonly List<DraftColorRow> _draftColors = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Colors.Count == 0)
+        {
+            await LoadColorsAsync();
+        }
+    }
+
+    private async Task LoadColorsAsync()
+    {
+        _isLoading = true;
+        var result = await ApiServices.GetColorsAsync();
+        if (result.IsSuccess && result.Data is not null)
+        {
+            Colors = result.Data.Colors;
+            if (ColorsChanged.HasDelegate)
+            {
+                await ColorsChanged.InvokeAsync(Colors);
+            }
+        }
+        else
+        {
+            Notifications.ShowError(result.Message);
+        }
+
+        _isLoading = false;
+    }
+
+    private async Task ToggleColorAsync(int colorId)
+    {
+        if (IsDisabled)
+        {
+            return;
+        }
+
+        var updated = new HashSet<int>(SelectedColorIds);
+        if (!updated.Add(colorId))
+        {
+            updated.Remove(colorId);
+        }
+
+        SelectedColorIds = updated;
+        if (SelectedColorIdsChanged.HasDelegate)
+        {
+            await SelectedColorIdsChanged.InvokeAsync(updated);
+        }
+    }
+
+    private void OpenCreateColorModal()
+    {
+        _draftColors.Clear();
+        _draftColors.Add(CreateDefaultRow("#879078"));
+        _isCreateModalOpen = true;
+    }
+
+    private void AddDraftColorRow()
+    {
+        string[] presets = { "#292A26", "#FFFFFF", "#18264E", "#9CA3AF", "#B7410E", "#879078" };
+        var nextHex = presets[_draftColors.Count % presets.Length];
+        _draftColors.Add(CreateDefaultRow(nextHex));
+    }
+
+    private static DraftColorRow CreateDefaultRow(string hex)
+    {
+        return new DraftColorRow
+        {
+            ColorCode = hex,
+            ColorName = ColorNameHelper.ResolveClosestColorName(hex)
+        };
+    }
+
+    private void CloseCreateModal()
+    {
+        if (!_isSavingColors)
+        {
+            _isCreateModalOpen = false;
+        }
+    }
+
+    private void HandlePickerChanged(DraftColorRow row, ChangeEventArgs args)
+    {
+        var picked = args.Value?.ToString();
+        if (!string.IsNullOrWhiteSpace(picked))
+        {
+            row.ColorCode = picked.ToUpperInvariant();
+            row.ColorName = ColorNameHelper.ResolveClosestColorName(row.ColorCode);
+        }
+    }
+
+    private void HandleHexInputChanged(DraftColorRow row, ChangeEventArgs args)
+    {
+        var raw = args.Value?.ToString()?.Trim() ?? string.Empty;
+        row.ColorCode = raw.ToUpperInvariant();
+        if (HexRegex.IsMatch(row.ColorCode))
+        {
+            row.ColorName = ColorNameHelper.ResolveClosestColorName(row.ColorCode);
+        }
+    }
+
+    private static string GetSafeHex(string? hex)
+    {
+        return !string.IsNullOrWhiteSpace(hex) && HexRegex.IsMatch(hex.Trim())
+            ? hex.Trim().ToUpperInvariant()
+            : "#292A26";
+    }
+
+    private async Task HandleSaveColorsAsync()
+    {
+        if (_draftColors.Count == 0)
+        {
+            Notifications.ShowWarning("Add at least one color.");
+            return;
+        }
+
+        foreach (var row in _draftColors)
+        {
+            if (string.IsNullOrWhiteSpace(row.ColorName))
+            {
+                Notifications.ShowWarning("Every color row must have a color name.");
+                return;
+            }
+
+            if (!HexRegex.IsMatch(row.ColorCode.Trim()))
+            {
+                Notifications.ShowWarning($"Color '{row.ColorName}' needs a valid #RRGGBB hex code.");
+                return;
+            }
+        }
+
+        _isSavingColors = true;
+
+        var result = await ApiServices.BulkCreateColorsAsync(new BulkCreateColorsRequestModel
+        {
+            Colors = _draftColors.Select(row => new CreateColorRequestModel
+            {
+                ColorName = row.ColorName.Trim(),
+                ColorCode = row.ColorCode.Trim().ToUpperInvariant()
+            }).ToList()
+        });
+
+        _isSavingColors = false;
+
+        if (result.IsSuccess && result.Data is not null)
+        {
+            _isCreateModalOpen = false;
+            Notifications.ShowSuccess(result.Message);
+            await LoadColorsAsync();
+
+            var updatedSelection = new HashSet<int>(SelectedColorIds);
+            foreach (var created in result.Data.Colors)
+            {
+                updatedSelection.Add(created.ColorId);
+            }
+
+            SelectedColorIds = updatedSelection;
+            if (SelectedColorIdsChanged.HasDelegate)
+            {
+                await SelectedColorIdsChanged.InvokeAsync(updatedSelection);
+            }
+        }
+        else
+        {
+            Notifications.ShowError(result.Message);
+        }
+    }
+
+    private sealed class DraftColorRow
+    {
+        public Guid Key { get; } = Guid.NewGuid();
+        public string ColorName { get; set; } = string.Empty;
+        public string ColorCode { get; set; } = "#292A26";
+    }
+}
