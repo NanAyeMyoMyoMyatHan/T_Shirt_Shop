@@ -36,6 +36,7 @@ try
 
     Directory.CreateDirectory(uploadRootPath);
     Directory.CreateDirectory(Path.Combine(uploadRootPath, "products"));
+    Directory.CreateDirectory(Path.Combine(uploadRootPath, "profiles"));
 
     builder.Services.AddSerilog();
 
