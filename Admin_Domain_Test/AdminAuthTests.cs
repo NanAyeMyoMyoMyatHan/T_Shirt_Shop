@@ -34,6 +34,80 @@ public sealed class AdminAuthTests
     }
 
     [Fact]
+    public void ValidateProfileUpdate_ValidatesFullNameUsernameEmailAndPhone()
+    {
+        var policy = new AuthValidationPolicy();
+
+        Assert.False(policy.ValidateUpdateProfile(null).IsSuccess);
+        Assert.False(policy.ValidateUpdateProfile(new UpdateCurrentAdminProfileRequestModel
+        {
+            FullName = "မောင်မောင်",
+            Username = "admin.user",
+            Email = "admin@everyday.local"
+        }).IsSuccess);
+        Assert.False(policy.ValidateUpdateProfile(new UpdateCurrentAdminProfileRequestModel
+        {
+            FullName = "Admin User",
+            Username = "admin user",
+            Email = "admin@everyday.local"
+        }).IsSuccess);
+        Assert.False(policy.ValidateUpdateProfile(new UpdateCurrentAdminProfileRequestModel
+        {
+            FullName = "Admin User",
+            Username = "admin.user",
+            Email = "invalid-email"
+        }).IsSuccess);
+        Assert.False(policy.ValidateUpdateProfile(new UpdateCurrentAdminProfileRequestModel
+        {
+            FullName = "Admin User",
+            Username = "admin.user",
+            Email = "admin@everyday.local",
+            Phone = "09-123"
+        }).IsSuccess);
+
+        Assert.True(policy.ValidateUpdateProfile(new UpdateCurrentAdminProfileRequestModel
+        {
+            FullName = "Admin User",
+            Username = "admin.user_01",
+            Email = "admin@everyday.local",
+            Phone = "09123456789"
+        }).IsSuccess);
+    }
+
+    [Fact]
+    public void ValidatePasswordChange_RequiresCurrentNewAndMatchingConfirmation()
+    {
+        var policy = new AuthValidationPolicy();
+
+        Assert.False(policy.ValidateChangePassword(null).IsSuccess);
+        Assert.False(policy.ValidateChangePassword(new ChangeCurrentAdminPasswordRequestModel
+        {
+            CurrentPassword = "",
+            NewPassword = "NewPass#2026",
+            ConfirmNewPassword = "NewPass#2026"
+        }).IsSuccess);
+        Assert.False(policy.ValidateChangePassword(new ChangeCurrentAdminPasswordRequestModel
+        {
+            CurrentPassword = "OldPass#2026",
+            NewPassword = "",
+            ConfirmNewPassword = ""
+        }).IsSuccess);
+        Assert.False(policy.ValidateChangePassword(new ChangeCurrentAdminPasswordRequestModel
+        {
+            CurrentPassword = "OldPass#2026",
+            NewPassword = "NewPass#2026",
+            ConfirmNewPassword = "DifferentPass#2026"
+        }).IsSuccess);
+
+        Assert.True(policy.ValidateChangePassword(new ChangeCurrentAdminPasswordRequestModel
+        {
+            CurrentPassword = "OldPass#2026",
+            NewPassword = "NewPass#2026",
+            ConfirmNewPassword = "NewPass#2026"
+        }).IsSuccess);
+    }
+
+    [Fact]
     public void UserPasswordHasher_HashesAndVerifiesPassword()
     {
         var user = new TblUser
@@ -57,8 +131,8 @@ public sealed class AdminAuthTests
     {
         var options = Options.Create(new JwtOptions
         {
-            Issuer = "EverydayTShirtShop.Api",
-            Audience = "EverydayTShirtShop.Admin",
+            Issuer = "Admin_Api",
+            Audience = "Admin_Ui",
             SigningKey = "UnitTestSigningKey_Minimum32BytesLength!",
             ExpirationMinutes = 30
         });
@@ -261,6 +335,20 @@ public sealed class AdminAuthTests
             RoleId = 1,
             PermissionIds = new[] { 1, 2, 3 }
         }).IsSuccess);
+    }
+
+    [Fact]
+    public void PermissionValidationPolicy_AllowsOnlyStaffAndAdminRoles()
+    {
+        var policy = new PermissionValidationPolicy();
+
+        Assert.True(policy.ValidateManageableRole("Admin").IsSuccess);
+        Assert.True(policy.ValidateManageableRole("Staff").IsSuccess);
+        Assert.True(policy.ValidateManageableRole("staff").IsSuccess);
+        Assert.False(policy.ValidateManageableRole("Customer").IsSuccess);
+        Assert.False(policy.ValidateManageableRole("Storefront").IsSuccess);
+        Assert.False(policy.ValidateManageableRole("").IsSuccess);
+        Assert.False(policy.ValidateManageableRole(null).IsSuccess);
     }
 
     [Fact]
