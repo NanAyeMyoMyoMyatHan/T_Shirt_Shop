@@ -7,169 +7,224 @@
 
 <PageTitle>Permissions - EVERYDAY</PageTitle>
 
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
-    <div>
-        <h1 class="h3 fw-semibold mb-1">Permissions</h1>
-        <p class="text-muted mb-0">View your active permissions and manage role permission assignments.</p>
-    </div>
-    <button type="button"
-            class="btn everyday-btn-accent"
-            @onclick="RefreshMyPermissionsAsync"
-            disabled="@_isRefreshingMyPermissions">
-        @(_isRefreshingMyPermissions ? "Refreshing..." : "Refresh My Permissions")
-    </button>
-</div>
-
-<div class="everyday-card p-4 mb-4">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+<div class="perm-page">
+    <header class="perm-header">
         <div>
-            <h2 class="h5 fw-semibold mb-1">
-                My Assigned Permissions (@_myPermissions.Count)
-            </h2>
-            <p class="text-muted small mb-0">
-                Signed-in role:
-                <span class="badge everyday-role-badge ms-1">@(_myRoleName ?? "-")</span>
-            </p>
+            <div class="perm-eyebrow">Access Control</div>
+            <h1 class="perm-title">Permissions</h1>
+            <p class="perm-subtitle">Review your access and manage what Staff and Admin roles can do.</p>
         </div>
-    </div>
+        <button type="button"
+                class="btn everyday-btn-outline perm-refresh-btn"
+                @onclick="RefreshMyPermissionsAsync"
+                disabled="@_isRefreshingMyPermissions">
+            <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <path fill-rule="evenodd" d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2v1z"/>
+                <path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466z"/>
+            </svg>
+            @(_isRefreshingMyPermissions ? "Refreshing..." : "Refresh Permissions")
+        </button>
+    </header>
 
-    @if (_isLoadingMyPermissions)
-    {
-        <p class="mb-0">Loading your permissions...</p>
-    }
-    else if (_myPermissions.Count == 0)
-    {
-        <p class="text-muted mb-0">No permissions are currently assigned to your role.</p>
-    }
-    else
-    {
-        <div class="d-flex flex-wrap gap-2">
-            @foreach (var permissionCode in _myPermissions)
-            {
-                <span class="everyday-perm-chip">@permissionCode</span>
-            }
-        </div>
-    }
-</div>
-
-@if (_canViewRolePermissions)
-{
-    <div class="everyday-card p-4">
-        <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+    <section class="perm-overview" aria-labelledby="my-permissions-title">
+        <div class="perm-overview-head">
+            <span class="perm-overview-icon" aria-hidden="true">
+                <svg viewBox="0 0 16 16" fill="currentColor">
+                    <path d="M5.338 1.59a61.44 61.44 0 0 0-2.837.856.481.481 0 0 0-.328.39c-.554 4.157.726 7.19 2.253 9.188a10.725 10.725 0 0 0 2.287 2.233c.346.244.652.42.893.533.12.057.218.095.293.118a.55.55 0 0 0 .101.025.615.615 0 0 0 .1-.025c.076-.023.174-.061.294-.118.24-.113.547-.29.893-.533a10.726 10.726 0 0 0 2.287-2.233c1.527-1.997 2.807-5.031 2.253-9.188a.48.48 0 0 0-.328-.39c-.651-.213-1.75-.56-2.837-.855C9.552 1.29 8.531 1.067 8 1.067c-.53 0-1.552.223-2.662.524z"/>
+                    <path d="M9.5 6.5a1.5 1.5 0 0 1-1 1.415l.385 1.99a.5.5 0 0 1-.491.595h-.788a.5.5 0 0 1-.49-.595l.384-1.99a1.5 1.5 0 1 1 2-1.415z"/>
+                </svg>
+            </span>
             <div>
-                <h2 class="h5 fw-semibold mb-1">Role Permission Management</h2>
-                <p class="text-muted small mb-0">
-                    @(_canEditRolePermissions
-                        ? "Select a role below to grant or revoke permissions dynamically."
-                        : "Read-only view of permissions assigned to each role.")
-                </p>
+                <h2 id="my-permissions-title" class="perm-section-title">My Assigned Permissions</h2>
+                <p class="perm-section-subtitle">Permissions currently active for your account.</p>
             </div>
+            <div class="perm-overview-meta">
+                <span class="perm-role-pill">
+                    <span class="perm-role-pill-label">Signed-in role</span>
+                    <span class="perm-role-pill-value">@(_myRoleName ?? "-")</span>
+                </span>
+                <span class="perm-count-badge">@_myPermissions.Count permissions</span>
+            </div>
+        </div>
 
-            @if (_canEditRolePermissions && _rolePermissions.Count > 0)
+        <div class="perm-overview-body">
+            @if (_isLoadingMyPermissions)
             {
-                <div class="d-flex flex-wrap gap-2">
-                    <button type="button"
-                            class="btn btn-sm everyday-btn-outline"
-                            disabled="@(_isLoadingMatrix || _isSavingMatrix)"
-                            @onclick="SelectAllPermissions">
-                        Select All
-                    </button>
-                    <button type="button"
-                            class="btn btn-sm everyday-btn-outline"
-                            disabled="@(_isLoadingMatrix || _isSavingMatrix)"
-                            @onclick="ClearOptionalPermissions">
-                        Clear Optional
-                    </button>
-                    <button type="button"
-                            class="btn btn-sm everyday-btn-accent px-3"
-                            disabled="@(_isLoadingMatrix || _isSavingMatrix)"
-                            @onclick="SaveRolePermissionsAsync">
-                        @(_isSavingMatrix ? "Saving..." : "Save Permissions")
-                    </button>
+                <div class="perm-state perm-state-compact">
+                    <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                    <span>Loading your permissions...</span>
+                </div>
+            }
+            else if (_myPermissions.Count == 0)
+            {
+                <p class="perm-state perm-state-compact mb-0">No permissions are currently assigned to your role.</p>
+            }
+            else
+            {
+                <div class="perm-chip-grid">
+                    @foreach (var permissionCode in _myPermissions.OrderBy(code => code, StringComparer.OrdinalIgnoreCase))
+                    {
+                        <span class="perm-code-chip">@permissionCode</span>
+                    }
                 </div>
             }
         </div>
+    </section>
 
-        <div class="row g-3 align-items-end mb-4">
-            <div class="col-12 col-md-5">
-                <label class="form-label everyday-label" for="roleMatrixSelect">Select Role</label>
-                <select id="roleMatrixSelect"
-                        class="form-select everyday-input"
-                        value="@_selectedRoleId"
-                        disabled="@(_isLoadingMatrix || _isSavingMatrix)"
-                        @onchange="HandleRoleSelectionChangedAsync">
-                    @foreach (var role in _roles)
-                    {
-                        <option value="@role.RoleId">
-                            @role.RoleName @(role.IsAdminAccess ? "(Admin Portal)" : "(Customer)")
-                        </option>
-                    }
-                </select>
-            </div>
+    @if (_canViewRolePermissions)
+    {
+        <section class="perm-workspace" aria-labelledby="role-management-title">
+            <div class="perm-workspace-head">
+                <div>
+                    <div class="perm-eyebrow">Role Configuration</div>
+                    <h2 id="role-management-title" class="perm-section-title">Role Permission Management</h2>
+                    <p class="perm-section-subtitle">
+                        @(_canEditRolePermissions
+                            ? "Select the Staff or Admin role below to grant or revoke permissions."
+                            : "Read-only view of permissions assigned to Staff and Admin roles.")
+                    </p>
+                </div>
 
-            <div class="col-12 col-md-7">
-                @if (!string.IsNullOrWhiteSpace(_selectedRoleDescription))
+                @if (_canEditRolePermissions && _rolePermissions.Count > 0)
                 {
-                    <div class="small text-muted">
-                        <strong>@_selectedRoleName:</strong> @_selectedRoleDescription
-                        <span class="ms-2 badge everyday-role-badge">@_selectedPermissionIds.Count selected</span>
+                    <div class="perm-toolbar">
+                        <button type="button"
+                                class="btn btn-sm everyday-btn-outline perm-tool-btn"
+                                disabled="@(_isLoadingMatrix || _isSavingMatrix)"
+                                @onclick="SelectAllPermissions">
+                            Select All
+                        </button>
+                        <button type="button"
+                                class="btn btn-sm everyday-btn-outline perm-tool-btn"
+                                disabled="@(_isLoadingMatrix || _isSavingMatrix)"
+                                @onclick="ClearOptionalPermissions">
+                            Clear Optional
+                        </button>
+                        <button type="button"
+                                class="btn btn-sm everyday-btn-accent perm-save-btn"
+                                disabled="@(_isLoadingMatrix || _isSavingMatrix)"
+                                @onclick="SaveRolePermissionsAsync">
+                            @(_isSavingMatrix ? "Saving..." : "Save Changes")
+                        </button>
                     </div>
                 }
             </div>
-        </div>
 
-        @if (_isLoadingMatrix)
-        {
-            <p class="mb-0">Loading role permissions...</p>
-        }
-        else if (_rolePermissions.Count == 0)
-        {
-            <p class="text-muted mb-0">No permissions available.</p>
-        }
-        else
-        {
-            <div class="row g-3">
-                @foreach (var moduleGroup in _rolePermissions.GroupBy(item => item.ModuleName).OrderBy(g => g.Key))
+            <div class="perm-role-switcher" role="group" aria-label="Select a role to manage">
+                @foreach (var role in _roles)
                 {
-                    <div class="col-12 col-md-6 col-xl-4">
-                        <div class="everyday-perm-module-card">
-                            <div class="d-flex justify-content-between align-items-center mb-2">
-                                <h3 class="h6 fw-semibold mb-0">@moduleGroup.Key</h3>
-                                <span class="small text-muted">
-                                    @moduleGroup.Count(p => _selectedPermissionIds.Contains(p.PermissionId))/@moduleGroup.Count()
-                                </span>
+                    var isSelectedRole = role.RoleId == _selectedRoleId;
+
+                    <button type="button"
+                            class="perm-role-card @(isSelectedRole ? "active" : string.Empty)"
+                            aria-pressed="@(isSelectedRole ? "true" : "false")"
+                            disabled="@(_isLoadingMatrix || _isSavingMatrix)"
+                            @onclick="() => SelectRoleAsync(role.RoleId)">
+                        <span class="perm-role-avatar" aria-hidden="true">@GetRoleInitial(role.RoleName)</span>
+                        <span class="perm-role-card-content">
+                            <span class="perm-role-card-name">@role.RoleName</span>
+                            <span class="perm-role-card-desc">@role.Description</span>
+                        </span>
+                        <span class="perm-role-card-action">@(isSelectedRole ? "Managing" : "Select")</span>
+                    </button>
+                }
+            </div>
+
+            <div class="perm-matrix">
+                <div class="perm-matrix-head">
+                    <div>
+                        <h3 class="perm-matrix-title">
+                            @(string.IsNullOrWhiteSpace(_selectedRoleName) ? "Role permissions" : $"{_selectedRoleName} permissions")
+                        </h3>
+                        @if (!string.IsNullOrWhiteSpace(_selectedRoleDescription))
+                        {
+                            <p class="perm-matrix-subtitle">@_selectedRoleDescription</p>
+                        }
+                    </div>
+
+                    @if (!_isLoadingMatrix && _rolePermissions.Count > 0)
+                    {
+                        <div class="perm-progress-wrap">
+                            <div class="perm-progress-label">
+                                <span>@_selectedPermissionIds.Count of @_rolePermissions.Count selected</span>
+                                <span>@SelectedProgressPercent%</span>
                             </div>
-
-                            <div class="d-flex flex-column gap-2">
-                                @foreach (var item in moduleGroup)
-                                {
-                                    var checkboxId = $"perm_{_selectedRoleId}_{item.PermissionId}";
-                                    var isChecked = _selectedPermissionIds.Contains(item.PermissionId);
-                                    var isLocked = IsProtectedAdminPermission(item.PermissionCode);
-
-                                    <div class="form-check">
-                                        <input id="@checkboxId"
-                                               type="checkbox"
-                                               class="form-check-input darker-border-checkbox"
-                                               checked="@isChecked"
-                                               disabled="@(!_canEditRolePermissions || _isSavingMatrix || isLocked)"
-                                               @onchange="args => TogglePermission(item.PermissionId, item.PermissionCode, args)" />
-                                        <label class="form-check-label d-block" for="@checkboxId">
-                                            <span class="d-block small fw-medium">@item.PermissionName</span>
-                                            <span class="text-muted" style="font-size: 0.75rem;">
-                                                @item.PermissionCode @(isLocked ? "(Required for Admin)" : string.Empty)
-                                            </span>
-                                        </label>
-                                    </div>
-                                }
+                            <div class="perm-progress"
+                                 role="progressbar"
+                                 aria-label="Selected permissions"
+                                 aria-valuemin="0"
+                                 aria-valuemax="100"
+                                 aria-valuenow="@SelectedProgressPercent">
+                                <div class="perm-progress-bar" style="width: @(SelectedProgressPercent)%;"></div>
                             </div>
                         </div>
+                    }
+                </div>
+
+                @if (_isLoadingMatrix)
+                {
+                    <div class="perm-state">
+                        <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                        <span>Loading role permissions...</span>
+                    </div>
+                }
+                else if (_rolePermissions.Count == 0)
+                {
+                    <p class="perm-state mb-0">No permissions are available for this role.</p>
+                }
+                else
+                {
+                    <div class="row g-3">
+                        @foreach (var moduleGroup in _rolePermissions.GroupBy(item => item.ModuleName).OrderBy(group => group.Key))
+                        {
+                            var moduleTotal = moduleGroup.Count();
+                            var moduleSelectedCount = moduleGroup.Count(item => _selectedPermissionIds.Contains(item.PermissionId));
+
+                            <div class="col-12 col-md-6 col-xl-4">
+                                <article class="perm-module @(moduleTotal > 0 && moduleSelectedCount == moduleTotal ? "complete" : string.Empty)">
+                                    <header class="perm-module-head">
+                                        <h4 class="perm-module-title">@moduleGroup.Key</h4>
+                                        <span class="perm-module-count @(moduleSelectedCount > 0 ? "has-selection" : string.Empty)">
+                                            @moduleSelectedCount / @moduleTotal
+                                        </span>
+                                    </header>
+
+                                    <div class="perm-module-list">
+                                        @foreach (var item in moduleGroup)
+                                        {
+                                            var checkboxId = $"perm_{_selectedRoleId}_{item.PermissionId}";
+                                            var isChecked = _selectedPermissionIds.Contains(item.PermissionId);
+                                            var isLocked = IsProtectedAdminPermission(item.PermissionCode);
+                                            var canToggle = _canEditRolePermissions && !_isSavingMatrix && !isLocked;
+
+                                            <label class="perm-permission-row @(isChecked ? "selected" : string.Empty) @(canToggle ? string.Empty : "readonly")"
+                                                   for="@checkboxId">
+                                                <input id="@checkboxId"
+                                                       type="checkbox"
+                                                       class="form-check-input perm-checkbox"
+                                                       checked="@isChecked"
+                                                       disabled="@(!canToggle)"
+                                                       @onchange="args => TogglePermission(item.PermissionId, item.PermissionCode, args)" />
+                                                <span class="perm-permission-text">
+                                                    <span class="perm-permission-name">@item.PermissionName</span>
+                                                    <span class="perm-permission-code">@item.PermissionCode</span>
+                                                </span>
+                                                @if (isLocked)
+                                                {
+                                                    <span class="perm-required-badge">Required</span>
+                                                }
+                                            </label>
+                                        }
+                                    </div>
+                                </article>
+                            </div>
+                        }
                     </div>
                 }
             </div>
-        }
-    </div>
-}
+        </section>
+    }
+</div>
 
 @code {
     private static readonly HashSet<string> ProtectedAdminCodes = new(StringComparer.OrdinalIgnoreCase)
@@ -194,6 +249,10 @@
     private string? _selectedRoleDescription;
     private bool _isLoadingMatrix;
     private bool _isSavingMatrix;
+
+    private int SelectedProgressPercent => _rolePermissions.Count == 0
+        ? 0
+        : (int)Math.Round(_selectedPermissionIds.Count * 100.0 / _rolePermissions.Count);
 
     protected override async Task OnInitializedAsync()
     {
@@ -288,12 +347,14 @@
         _isLoadingMatrix = false;
     }
 
-    private async Task HandleRoleSelectionChangedAsync(ChangeEventArgs args)
+    private async Task SelectRoleAsync(int roleId)
     {
-        if (int.TryParse(args.Value?.ToString(), out var roleId) && roleId > 0 && roleId != _selectedRoleId)
+        if (roleId <= 0 || roleId == _selectedRoleId || _isLoadingMatrix || _isSavingMatrix)
         {
-            await LoadRoleMatrixAsync(roleId);
+            return;
         }
+
+        await LoadRoleMatrixAsync(roleId);
     }
 
     private bool IsProtectedAdminPermission(string permissionCode)
@@ -382,5 +443,12 @@
         }
 
         _isSavingMatrix = false;
+    }
+
+    private static string GetRoleInitial(string? roleName)
+    {
+        return string.IsNullOrWhiteSpace(roleName)
+            ? "?"
+            : roleName.Trim()[..1].ToUpperInvariant();
     }
 }
