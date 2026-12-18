@@ -17,6 +17,21 @@ public interface IAuthService
         int userId,
         CancellationToken cancellationToken = default);
 
+    Task<Result<UpdateCurrentAdminProfileResponseModel>> UpdateCurrentAdminProfileAsync(
+        int userId,
+        UpdateCurrentAdminProfileRequestModel request,
+        CancellationToken cancellationToken = default);
+
+    Task<Result<ChangeCurrentAdminPasswordResponseModel>> ChangeCurrentAdminPasswordAsync(
+        int userId,
+        ChangeCurrentAdminPasswordRequestModel request,
+        CancellationToken cancellationToken = default);
+
+    Task<Result<UploadAdminProfilePhotoResponseModel>> UpdateAdminProfilePhotoAsync(
+        int userId,
+        string profileImageUrl,
+        CancellationToken cancellationToken = default);
+
     Task<Result<GetCurrentPermissionsResponseModel>> GetCurrentPermissionsAsync(
         int userId,
         CancellationToken cancellationToken = default);

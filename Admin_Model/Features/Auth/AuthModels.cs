@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Http;
+
 namespace Admin_Model.Features.Auth;
 
 public sealed class LoginRequestModel
@@ -33,6 +35,8 @@ public sealed class AdminUserInfoModel
     public string Email { get; set; } = string.Empty;
 
     public string? Phone { get; set; }
+
+    public string? ProfileImageUrl { get; set; }
 
     public string Role { get; set; } = string.Empty;
 
@@ -72,6 +76,46 @@ public sealed class GetCurrentAdminResponseModel
     public AdminRoleInfoModel Role { get; set; } = new();
 
     public IReadOnlyList<string> Permissions { get; set; } = Array.Empty<string>();
+}
+
+public sealed class UpdateCurrentAdminProfileRequestModel
+{
+    public string FullName { get; set; } = string.Empty;
+
+    public string Username { get; set; } = string.Empty;
+
+    public string Email { get; set; } = string.Empty;
+
+    public string? Phone { get; set; }
+}
+
+public sealed class UpdateCurrentAdminProfileResponseModel
+{
+    public AdminUserInfoModel User { get; set; } = new();
+}
+
+public sealed class ChangeCurrentAdminPasswordRequestModel
+{
+    public string CurrentPassword { get; set; } = string.Empty;
+
+    public string NewPassword { get; set; } = string.Empty;
+
+    public string ConfirmNewPassword { get; set; } = string.Empty;
+}
+
+public sealed class ChangeCurrentAdminPasswordResponseModel
+{
+    public bool IsChanged { get; set; }
+}
+
+public sealed class UploadAdminProfilePhotoRequestModel
+{
+    public IFormFile? Photo { get; set; }
+}
+
+public sealed class UploadAdminProfilePhotoResponseModel
+{
+    public string ProfileImageUrl { get; set; } = string.Empty;
 }
 
 public sealed class GetCurrentPermissionsRequestModel

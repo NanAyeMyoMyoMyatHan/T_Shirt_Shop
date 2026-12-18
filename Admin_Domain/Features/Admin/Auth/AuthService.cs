@@ -235,6 +235,7 @@ public sealed class AuthService : IAuthService
                     Username = user.Username ?? user.Email,
                     Email = user.Email,
                     Phone = user.Phone,
+                    ProfileImageUrl = user.ProfileImageUrl,
                     Role = user.Role,
                     IsActive = user.IsActive
                 },
@@ -257,6 +258,204 @@ public sealed class AuthService : IAuthService
                 "[Admin_Domain] GetCurrentAdminAsync => Failed to load current admin. UserId={UserId}",
                 userId);
             return Result<GetCurrentAdminResponseModel>.SystemError("Could not retrieve admin profile.");
+        }
+    }
+
+    public async Task<Result<UpdateCurrentAdminProfileResponseModel>> UpdateCurrentAdminProfileAsync(
+        int userId,
+        UpdateCurrentAdminProfileRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var idValidation = _validationPolicy.ValidateUserId(userId);
+            if (!idValidation.IsSuccess)
+            {
+                return Result<UpdateCurrentAdminProfileResponseModel>.UnauthorizedError(idValidation.Message);
+            }
+
+            var validation = _validationPolicy.ValidateUpdateProfile(request);
+            if (!validation.IsSuccess)
+            {
+                return Result<UpdateCurrentAdminProfileResponseModel>.ValidationError(validation.Message);
+            }
+
+            _logger.LogInformation(
+                "[Admin_Domain] UpdateCurrentAdminProfileAsync => Admin profile update started. UserId={UserId}",
+                userId);
+
+            var user = await LoadActiveAdminUserForUpdateAsync(userId, cancellationToken);
+            if (user is null)
+            {
+                return Result<UpdateCurrentAdminProfileResponseModel>.UnauthorizedError(
+                    "Your account is unavailable or does not have active admin access.");
+            }
+
+            var fullName = request.FullName.Trim();
+            var username = request.Username.Trim();
+            var email = request.Email.Trim();
+            var phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim();
+
+            var emailExists = await _database.TblUsers.AnyAsync(
+                item => item.UserId != userId && !item.IsDeleted && item.Email == email,
+                cancellationToken);
+            if (emailExists)
+            {
+                return Result<UpdateCurrentAdminProfileResponseModel>.ConflictValidationError(
+                    "This email is already used by another account.");
+            }
+
+            var usernameExists = await _database.TblUsers.AnyAsync(
+                item => item.UserId != userId && !item.IsDeleted && item.Username == username,
+                cancellationToken);
+            if (usernameExists)
+            {
+                return Result<UpdateCurrentAdminProfileResponseModel>.ConflictValidationError(
+                    "This username is already taken.");
+            }
+
+            user.FullName = fullName;
+            user.Username = username;
+            user.Email = email;
+            user.Phone = phone;
+            user.UpdatedAt = DateTime.UtcNow;
+            await _database.SaveChangesAsync(cancellationToken);
+
+            _logger.LogInformation(
+                "[Admin_Domain] UpdateCurrentAdminProfileAsync => Admin profile updated successfully. UserId={UserId}",
+                userId);
+
+            var response = new UpdateCurrentAdminProfileResponseModel
+            {
+                User = MapUserInfo(user)
+            };
+
+            return Result<UpdateCurrentAdminProfileResponseModel>.Success(response, "Profile updated successfully.");
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(
+                exception,
+                "[Admin_Domain] UpdateCurrentAdminProfileAsync => Failed to update admin profile. UserId={UserId}",
+                userId);
+            return Result<UpdateCurrentAdminProfileResponseModel>.SystemError(
+                "Could not update your profile. Please try again.");
+        }
+    }
+
+    public async Task<Result<ChangeCurrentAdminPasswordResponseModel>> ChangeCurrentAdminPasswordAsync(
+        int userId,
+        ChangeCurrentAdminPasswordRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var idValidation = _validationPolicy.ValidateUserId(userId);
+            if (!idValidation.IsSuccess)
+            {
+                return Result<ChangeCurrentAdminPasswordResponseModel>.UnauthorizedError(idValidation.Message);
+            }
+
+            var validation = _validationPolicy.ValidateChangePassword(request);
+            if (!validation.IsSuccess)
+            {
+                return Result<ChangeCurrentAdminPasswordResponseModel>.ValidationError(validation.Message);
+            }
+
+            _logger.LogInformation(
+                "[Admin_Domain] ChangeCurrentAdminPasswordAsync => Password change started. UserId={UserId}",
+                userId);
+
+            var user = await LoadActiveAdminUserForUpdateAsync(userId, cancellationToken);
+            if (user is null)
+            {
+                return Result<ChangeCurrentAdminPasswordResponseModel>.UnauthorizedError(
+                    "Your account is unavailable or does not have active admin access.");
+            }
+
+            var passwordVerification = UserPasswordHasher.VerifyPassword(user, request.CurrentPassword);
+            if (passwordVerification == PasswordVerificationResult.Failed)
+            {
+                _logger.LogWarning(
+                    "[Admin_Domain] ChangeCurrentAdminPasswordAsync => Current password is incorrect. UserId={UserId}",
+                    userId);
+                return Result<ChangeCurrentAdminPasswordResponseModel>.ValidationError(
+                    "Current password is incorrect.");
+            }
+
+            user.PasswordHash = UserPasswordHasher.HashPassword(user, request.NewPassword);
+            user.UpdatedAt = DateTime.UtcNow;
+            await _database.SaveChangesAsync(cancellationToken);
+
+            _logger.LogInformation(
+                "[Admin_Domain] ChangeCurrentAdminPasswordAsync => Password changed successfully. UserId={UserId}",
+                userId);
+
+            return Result<ChangeCurrentAdminPasswordResponseModel>.Success(
+                new ChangeCurrentAdminPasswordResponseModel { IsChanged = true },
+                "Password updated successfully.");
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(
+                exception,
+                "[Admin_Domain] ChangeCurrentAdminPasswordAsync => Failed to change password. UserId={UserId}",
+                userId);
+            return Result<ChangeCurrentAdminPasswordResponseModel>.SystemError(
+                "Could not update your password. Please try again.");
+        }
+    }
+
+    public async Task<Result<UploadAdminProfilePhotoResponseModel>> UpdateAdminProfilePhotoAsync(
+        int userId,
+        string profileImageUrl,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var idValidation = _validationPolicy.ValidateUserId(userId);
+            if (!idValidation.IsSuccess)
+            {
+                return Result<UploadAdminProfilePhotoResponseModel>.UnauthorizedError(idValidation.Message);
+            }
+
+            if (string.IsNullOrWhiteSpace(profileImageUrl))
+            {
+                return Result<UploadAdminProfilePhotoResponseModel>.ValidationError(
+                    "Profile photo could not be saved.");
+            }
+
+            _logger.LogInformation(
+                "[Admin_Domain] UpdateAdminProfilePhotoAsync => Profile photo update started. UserId={UserId}",
+                userId);
+
+            var user = await LoadActiveAdminUserForUpdateAsync(userId, cancellationToken);
+            if (user is null)
+            {
+                return Result<UploadAdminProfilePhotoResponseModel>.UnauthorizedError(
+                    "Your account is unavailable or does not have active admin access.");
+            }
+
+            user.ProfileImageUrl = profileImageUrl.Trim();
+            user.UpdatedAt = DateTime.UtcNow;
+            await _database.SaveChangesAsync(cancellationToken);
+
+            _logger.LogInformation(
+                "[Admin_Domain] UpdateAdminProfilePhotoAsync => Profile photo updated successfully. UserId={UserId}",
+                userId);
+
+            return Result<UploadAdminProfilePhotoResponseModel>.Success(
+                new UploadAdminProfilePhotoResponseModel { ProfileImageUrl = user.ProfileImageUrl },
+                "Profile photo updated successfully.");
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(
+                exception,
+                "[Admin_Domain] UpdateAdminProfilePhotoAsync => Failed to update profile photo. UserId={UserId}",
+                userId);
+            return Result<UploadAdminProfilePhotoResponseModel>.SystemError(
+                "Could not update your profile photo. Please try again.");
         }
     }
 
@@ -375,6 +574,45 @@ public sealed class AuthService : IAuthService
         return permissions;
     }
 
+    private async Task<TblUser?> LoadActiveAdminUserForUpdateAsync(
+        int userId,
+        CancellationToken cancellationToken)
+    {
+        var user = await _database.TblUsers
+            .FirstOrDefaultAsync(item => item.UserId == userId && !item.IsDeleted, cancellationToken);
+
+        if (user is null || !user.IsActive)
+        {
+            return null;
+        }
+
+        var hasActiveAdminRole = await _database.TblRoles
+            .AsNoTracking()
+            .AnyAsync(
+                role => role.RoleName == user.Role
+                        && !role.IsDeleted
+                        && role.IsActive
+                        && role.IsAdminAccess,
+                cancellationToken);
+
+        return hasActiveAdminRole ? user : null;
+    }
+
+    private static AdminUserInfoModel MapUserInfo(TblUser user)
+    {
+        return new AdminUserInfoModel
+        {
+            UserId = user.UserId,
+            FullName = user.FullName,
+            Username = user.Username ?? user.Email,
+            Email = user.Email,
+            Phone = user.Phone,
+            ProfileImageUrl = user.ProfileImageUrl,
+            Role = user.Role,
+            IsActive = user.IsActive
+        };
+    }
+
     private static AdminUserInfoModel MapUserInfo(AdminAuthRecord record)
     {
         return new AdminUserInfoModel
@@ -384,6 +622,7 @@ public sealed class AuthService : IAuthService
             Username = record.Username ?? record.Email,
             Email = record.Email,
             Phone = record.Phone,
+            ProfileImageUrl = record.ProfileImageUrl,
             Role = record.Role,
             IsActive = record.IsActive
         };
@@ -407,6 +646,7 @@ public sealed class AuthService : IAuthService
         public string Email { get; set; } = string.Empty;
         public string PasswordHash { get; set; } = string.Empty;
         public string? Phone { get; set; }
+        public string? ProfileImageUrl { get; set; }
         public string Role { get; set; } = string.Empty;
         public bool IsActive { get; set; }
         public bool IsDeleted { get; set; }
