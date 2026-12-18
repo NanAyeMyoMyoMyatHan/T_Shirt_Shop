@@ -15,6 +15,8 @@ public partial class TblUser
 
     public string? Phone { get; set; }
 
+    public string? ProfileImageUrl { get; set; }
+
     public string Role { get; set; } = null!;
 
     public bool IsDeleted { get; set; }
