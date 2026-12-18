@@ -106,6 +106,14 @@ public sealed class AuthSessionStore
         }
     }
 
+    public void UpdateUser(string sessionId, AdminUserInfoModel user)
+    {
+        if (_sessions.TryGetValue(sessionId, out var session))
+        {
+            session.User = user;
+        }
+    }
+
     public void RemoveSession(string? sessionId)
     {
         if (!string.IsNullOrWhiteSpace(sessionId))

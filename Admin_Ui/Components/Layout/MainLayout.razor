@@ -14,7 +14,33 @@
                 <Authorized>
                     <div class="d-flex align-items-center gap-3 w-100 justify-content-end">
                         <a class="everyday-user-pill text-decoration-none" href="/admin/profile" title="View profile">
-                            @context.User.Identity?.Name (@context.User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value)
+                            @{
+                                var signedInUser = context.User;
+                                var displayName = string.IsNullOrWhiteSpace(signedInUser.Identity?.Name)
+                                    ? "Account"
+                                    : signedInUser.Identity!.Name!;
+                                var roleName = signedInUser.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value;
+                                var profileImageUrl = signedInUser.FindFirst(CustomAuthenticationStateProvider.ProfileImageClaimType)?.Value;
+                            }
+                            @if (!string.IsNullOrWhiteSpace(profileImageUrl))
+                            {
+                                <img class="everyday-user-avatar"
+                                     src="@ApiServices.ResolveAssetUrl(profileImageUrl)"
+                                     alt="@displayName profile photo" />
+                            }
+                            else
+                            {
+                                <span class="everyday-user-avatar everyday-user-avatar-fallback" aria-hidden="true">
+                                    @GetInitials(displayName)
+                                </span>
+                            }
+                            <span class="everyday-user-meta">
+                                <span class="everyday-user-name">@displayName</span>
+                                @if (!string.IsNullOrWhiteSpace(roleName))
+                                {
+                                    <span class="everyday-user-role">@roleName</span>
+                                }
+                            </span>
                         </a>
                         <button type="button"
                                 class="btn btn-sm everyday-btn-outline"
@@ -46,6 +72,29 @@
 
 @code {
     private bool _isLoggingOut;
+
+    private static string GetInitials(string? displayName)
+    {
+        if (string.IsNullOrWhiteSpace(displayName))
+        {
+            return "?";
+        }
+
+        var parts = displayName
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        if (parts.Length == 0)
+        {
+            return "?";
+        }
+
+        if (parts.Length == 1)
+        {
+            return parts[0][..1].ToUpperInvariant();
+        }
+
+        return $"{parts[0][0]}{parts[^1][0]}".ToUpperInvariant();
+    }
 
     private async Task HandleLogoutAsync()
     {

@@ -1,91 +1,177 @@
 @page "/admin/profile"
 @attribute [Authorize]
 @inject ApiServices ApiServices
+@inject CustomAuthenticationStateProvider AuthStateProvider
 @inject UiNotificationService Notifications
 
-<PageTitle>Admin Profile - EVERYDAY</PageTitle>
+<PageTitle>Profile - EVERYDAY</PageTitle>
 
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
-    <div>
-        <h1 class="h3 fw-semibold mb-1">Profile</h1>
-        <p class="text-muted mb-0">View your signed-in account and role details.</p>
-    </div>
-    <button type="button"
-            class="btn everyday-btn-outline"
-            @onclick="ReloadProfileAsync"
-            disabled="@_isLoading">
-        @(_isLoading ? "Loading..." : "Refresh Profile")
-    </button>
-</div>
+<div class="prof-page">
+    <header class="prof-header">
+        <div>
+            <div class="prof-eyebrow">My Account</div>
+            <h1 class="prof-title">Profile</h1>
+            <p class="prof-subtitle">View your account details and update your profile when needed.</p>
+        </div>
+        <button type="button"
+                class="btn everyday-btn-outline prof-refresh-btn"
+                @onclick="ReloadProfileAsync"
+                disabled="@(_isLoading || _isUploadingPhoto)">
+            @(_isLoading ? "Loading..." : "Refresh Profile")
+        </button>
+    </header>
 
-@if (_isLoading)
-{
-    <div class="everyday-card p-4">Loading profile...</div>
-}
-else if (_currentAdmin is null)
-{
-    <div class="everyday-card p-4 text-muted">Unable to load your profile details.</div>
-}
-else
-{
-    <div class="row g-3">
-        <div class="col-12 col-lg-7">
-            <div class="everyday-card p-4 h-100">
-                <h2 class="h5 fw-semibold mb-3">Account Information</h2>
-                <dl class="row mb-0 gy-2">
-                    <dt class="col-sm-4">Full Name</dt>
-                    <dd class="col-sm-8">@_currentAdmin.User.FullName</dd>
+    @if (_isLoading)
+    {
+        <section class="prof-card prof-state">
+            <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+            <span>Loading profile...</span>
+        </section>
+    }
+    else if (_currentAdmin is null)
+    {
+        <section class="prof-card prof-state">
+            <span>Unable to load your profile details.</span>
+        </section>
+    }
+    else
+    {
+        <section class="prof-card prof-identity">
+            <div class="prof-photo-wrap">
+                @if (!string.IsNullOrWhiteSpace(_currentAdmin.User.ProfileImageUrl))
+                {
+                    <img class="prof-photo"
+                         src="@ApiServices.ResolveAssetUrl(_currentAdmin.User.ProfileImageUrl)"
+                         alt="@_currentAdmin.User.FullName profile photo" />
+                }
+                else
+                {
+                    <span class="prof-photo prof-photo-fallback" aria-hidden="true">
+                        @GetInitials(_currentAdmin.User.FullName)
+                    </span>
+                }
 
-                    <dt class="col-sm-4">Username</dt>
-                    <dd class="col-sm-8">@_currentAdmin.User.Username</dd>
+                <label for="profilePhotoInput"
+                       class="prof-photo-edit @(_isUploadingPhoto ? "busy" : string.Empty)"
+                       title="Change profile photo">
+                    @if (_isUploadingPhoto)
+                    {
+                        <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                    }
+                    else
+                    {
+                        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                            <path d="M12.146.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1 0 .708l-10 10a.5.5 0 0 1-.168.11l-5 2a.5.5 0 0 1-.65-.65l2-5a.5.5 0 0 1 .11-.168zM11.207 2.5 13.5 4.793 14.793 3.5 12.5 1.207zm1.586 3L10.5 3.207 4 9.707V10h.5a.5.5 0 0 1 .5.5v.5h.5a.5.5 0 0 1 .5.5v.5h.293zm-9.761 5.175-.106.106-1.528 3.821 3.821-1.528.106-.106A.5.5 0 0 1 5 12.5V12h-.5a.5.5 0 0 1-.5-.5V11h-.5a.5.5 0 0 1-.468-.325z"/>
+                        </svg>
+                    }
+                    <span class="prof-visually-hidden">Change profile photo</span>
+                </label>
 
-                    <dt class="col-sm-4">Email</dt>
-                    <dd class="col-sm-8">@_currentAdmin.User.Email</dd>
+                <div class="prof-file-input-wrap">
+                    <InputFile id="profilePhotoInput"
+                               @key="_photoInputKey"
+                               OnChange="HandleProfilePhotoChangeAsync"
+                               accept=".jpg,.jpeg,.png,.webp"
+                               disabled="@_isUploadingPhoto" />
+                </div>
+            </div>
 
-                    <dt class="col-sm-4">Phone</dt>
-                    <dd class="col-sm-8">@(string.IsNullOrWhiteSpace(_currentAdmin.User.Phone) ? "-" : _currentAdmin.User.Phone)</dd>
+            <div class="prof-identity-meta">
+                <div class="prof-identity-name">@_currentAdmin.User.FullName</div>
+                <div class="prof-identity-sub">@_currentAdmin.User.Email</div>
+                <div class="prof-identity-badges">
+                    <span class="badge everyday-role-badge">@_currentAdmin.Role.RoleName</span>
+                    <span class="badge @(_currentAdmin.User.IsActive ? "bg-success" : "bg-secondary")">
+                        @(_currentAdmin.User.IsActive ? "Active" : "Disabled")
+                    </span>
+                </div>
+                <p class="prof-photo-note">Click the pencil icon on your photo to upload a new one. JPG, JPEG, PNG, or WEBP up to 5 MB.</p>
+            </div>
+        </section>
 
-                    <dt class="col-sm-4">Account Status</dt>
-                    <dd class="col-sm-8">
+        <section class="prof-card">
+            <div class="prof-card-head">
+                <div>
+                    <h2 class="prof-card-title">Account Information</h2>
+                    <p class="prof-card-subtitle">All details for your signed-in account.</p>
+                </div>
+            </div>
+
+            <dl class="prof-info-grid">
+                <div class="prof-info-item">
+                    <dt>Full Name</dt>
+                    <dd>@_currentAdmin.User.FullName</dd>
+                </div>
+
+                <div class="prof-info-item">
+                    <dt>Username</dt>
+                    <dd>@(string.IsNullOrWhiteSpace(_currentAdmin.User.Username) ? "-" : _currentAdmin.User.Username)</dd>
+                </div>
+
+                <div class="prof-info-item">
+                    <dt>Email</dt>
+                    <dd>@_currentAdmin.User.Email</dd>
+                </div>
+
+                <div class="prof-info-item">
+                    <dt>Phone Number</dt>
+                    <dd>@(string.IsNullOrWhiteSpace(_currentAdmin.User.Phone) ? "-" : _currentAdmin.User.Phone)</dd>
+                </div>
+
+                <div class="prof-info-item">
+                    <dt>Role</dt>
+                    <dd>
+                        <span class="badge everyday-role-badge">@_currentAdmin.Role.RoleName</span>
+                    </dd>
+                </div>
+
+                <div class="prof-info-item">
+                    <dt>Portal Access</dt>
+                    <dd>@(_currentAdmin.Role.IsAdminAccess ? "Admin Portal" : "Storefront")</dd>
+                </div>
+
+                <div class="prof-info-item">
+                    <dt>Account Status</dt>
+                    <dd>
                         <span class="badge @(_currentAdmin.User.IsActive ? "bg-success" : "bg-secondary")">
                             @(_currentAdmin.User.IsActive ? "Active" : "Disabled")
                         </span>
                     </dd>
-                </dl>
-            </div>
-        </div>
+                </div>
 
-        <div class="col-12 col-lg-5">
-            <div class="everyday-card p-4 h-100">
-                <h2 class="h5 fw-semibold mb-3">Assigned Role</h2>
-                <dl class="row mb-0 gy-2">
-                    <dt class="col-sm-5">Role</dt>
-                    <dd class="col-sm-7">
-                        <span class="badge everyday-role-badge">@_currentAdmin.Role.RoleName</span>
-                    </dd>
-
-                    <dt class="col-sm-5">Portal Access</dt>
-                    <dd class="col-sm-7">@(_currentAdmin.Role.IsAdminAccess ? "Admin Portal" : "Storefront")</dd>
-
-                    <dt class="col-sm-5">Permissions</dt>
-                    <dd class="col-sm-7">
+                <div class="prof-info-item">
+                    <dt>Permissions</dt>
+                    <dd>
                         @_currentAdmin.Permissions.Count active
                         (<a href="/admin/permissions">View</a>)
                     </dd>
+                </div>
 
-                    <dt class="col-sm-5">Description</dt>
-                    <dd class="col-sm-7">
-                        @(string.IsNullOrWhiteSpace(_currentAdmin.Role.Description) ? "-" : _currentAdmin.Role.Description)
-                    </dd>
-                </dl>
+                <div class="prof-info-item prof-info-item-wide">
+                    <dt>Role Description</dt>
+                    <dd>@(string.IsNullOrWhiteSpace(_currentAdmin.Role.Description) ? "-" : _currentAdmin.Role.Description)</dd>
+                </div>
+            </dl>
+
+            <div class="prof-card-footer">
+                <a class="btn btn-sm everyday-btn-accent prof-edit-btn" href="/admin/profile/edit">
+                    <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                        <path d="M12.146.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1 0 .708l-10 10a.5.5 0 0 1-.168.11l-5 2a.5.5 0 0 1-.65-.65l2-5a.5.5 0 0 1 .11-.168zM11.207 2.5 13.5 4.793 14.793 3.5 12.5 1.207zm1.586 3L10.5 3.207 4 9.707V10h.5a.5.5 0 0 1 .5.5v.5h.5a.5.5 0 0 1 .5.5v.5h.293zm-9.761 5.175-.106.106-1.528 3.821 3.821-1.528.106-.106A.5.5 0 0 1 5 12.5V12h-.5a.5.5 0 0 1-.5-.5V11h-.5a.5.5 0 0 1-.468-.325z"/>
+                    </svg>
+                    Edit Profile
+                </a>
             </div>
-        </div>
-    </div>
-}
+        </section>
+    }
+</div>
 
 @code {
+    private const long MaxProfilePhotoBytes = 5 * 1024 * 1024;
+
     private GetCurrentAdminResponseModel? _currentAdmin;
     private bool _isLoading = true;
+    private bool _isUploadingPhoto;
+    private int _photoInputKey;
 
     protected override async Task OnInitializedAsync()
     {
@@ -105,6 +191,7 @@ else
         if (result.IsSuccess && result.Data is not null)
         {
             _currentAdmin = result.Data;
+
             if (notifySuccess)
             {
                 Notifications.ShowInfo("Profile information refreshed.");
@@ -116,5 +203,81 @@ else
         }
 
         _isLoading = false;
+    }
+
+    private async Task HandleProfilePhotoChangeAsync(InputFileChangeEventArgs args)
+    {
+        if (_isUploadingPhoto)
+        {
+            return;
+        }
+
+        var file = args.File;
+        if (file.Size <= 0)
+        {
+            Notifications.ShowWarning("Please choose a valid image file.");
+            _photoInputKey++;
+            return;
+        }
+
+        if (file.Size > MaxProfilePhotoBytes)
+        {
+            Notifications.ShowWarning("Profile photo size must not exceed 5 MB.");
+            _photoInputKey++;
+            return;
+        }
+
+        _isUploadingPhoto = true;
+        try
+        {
+            await using var stream = file.OpenReadStream(MaxProfilePhotoBytes);
+            var result = await ApiServices.UploadAdminProfilePhotoAsync(stream, file.Name, file.ContentType);
+            if (result.IsSuccess && result.Data is not null)
+            {
+                if (_currentAdmin is not null)
+                {
+                    _currentAdmin.User.ProfileImageUrl = result.Data.ProfileImageUrl;
+                }
+
+                await AuthStateProvider.RefreshProfileAsync();
+                Notifications.ShowSuccess(result.Message);
+            }
+            else
+            {
+                Notifications.ShowError(result.Message);
+            }
+        }
+        catch (Exception)
+        {
+            Notifications.ShowError("Could not read the selected photo. Please try again.");
+        }
+        finally
+        {
+            _photoInputKey++;
+            _isUploadingPhoto = false;
+        }
+    }
+
+    private static string GetInitials(string? fullName)
+    {
+        if (string.IsNullOrWhiteSpace(fullName))
+        {
+            return "?";
+        }
+
+        var parts = fullName
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        if (parts.Length == 0)
+        {
+            return "?";
+        }
+
+        if (parts.Length == 1)
+        {
+            return parts[0][..1].ToUpperInvariant();
+        }
+
+        return $"{parts[0][0]}{parts[^1][0]}".ToUpperInvariant();
     }
 }

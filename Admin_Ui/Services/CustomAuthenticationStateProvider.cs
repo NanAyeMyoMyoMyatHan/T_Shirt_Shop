@@ -9,6 +9,7 @@ namespace Admin_Ui.Services;
 public sealed class CustomAuthenticationStateProvider : RevalidatingServerAuthenticationStateProvider
 {
     public const string SessionIdClaimType = "sid";
+    public const string ProfileImageClaimType = "profile_image_url";
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly AuthSessionStore _sessionStore;
@@ -104,6 +105,34 @@ public sealed class CustomAuthenticationStateProvider : RevalidatingServerAuthen
         return true;
     }
 
+    public async Task<bool> RefreshProfileAsync(CancellationToken cancellationToken = default)
+    {
+        var state = await base.GetAuthenticationStateAsync();
+        var sessionId = state.User.FindFirstValue(SessionIdClaimType);
+        var session = _sessionStore.GetSession(sessionId);
+        if (session is null)
+        {
+            NotifyAuthenticationStateChanged(Task.FromResult(AnonymousState()));
+            return false;
+        }
+
+        await using var scope = _scopeFactory.CreateAsyncScope();
+        var apiServices = scope.ServiceProvider.GetRequiredService<ApiServices>();
+        var profileResult = await apiServices.GetCurrentAdminAsync(session.SessionId, cancellationToken);
+        if (!profileResult.IsSuccess || profileResult.Data is null)
+        {
+            _sessionStore.RemoveSession(session.SessionId);
+            _sessionAccessor.SessionId = null;
+            NotifyAuthenticationStateChanged(Task.FromResult(AnonymousState()));
+            return false;
+        }
+
+        _sessionStore.UpdateUser(session.SessionId, profileResult.Data.User);
+        _sessionAccessor.SessionId = session.SessionId;
+        NotifyAuthenticationStateChanged(Task.FromResult(new AuthenticationState(BuildPrincipal(session))));
+        return true;
+    }
+
     public void NotifyLoggedOut(string? sessionId)
     {
         _sessionStore.RemoveSession(sessionId);
@@ -122,6 +151,11 @@ public sealed class CustomAuthenticationStateProvider : RevalidatingServerAuthen
             new(ClaimTypes.Role, session.User.Role),
             new(SessionIdClaimType, session.SessionId)
         };
+
+        if (!string.IsNullOrWhiteSpace(session.User.ProfileImageUrl))
+        {
+            claims.Add(new Claim(ProfileImageClaimType, session.User.ProfileImageUrl));
+        }
 
         foreach (var permission in session.Permissions)
         {

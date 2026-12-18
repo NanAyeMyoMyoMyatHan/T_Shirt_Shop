@@ -1,0 +1,361 @@
+@page "/admin/profile/edit"
+@attribute [Authorize]
+@using System.ComponentModel.DataAnnotations
+@inject ApiServices ApiServices
+@inject CustomAuthenticationStateProvider AuthStateProvider
+@inject UiNotificationService Notifications
+@inject NavigationManager Navigation
+
+<PageTitle>Edit Profile - EVERYDAY</PageTitle>
+
+<div class="prof-edit-page">
+    <header class="prof-edit-header">
+        <div>
+            <div class="prof-edit-eyebrow">Account Settings</div>
+            <h1 class="prof-edit-title">Edit Profile</h1>
+            <p class="prof-edit-subtitle">Update your account details and save the changes.</p>
+        </div>
+        <a class="btn everyday-btn-outline prof-back-btn" href="/admin/profile">
+            Back to Profile
+        </a>
+    </header>
+
+    @if (_isLoading)
+    {
+        <section class="prof-edit-card prof-edit-state">
+            <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+            <span>Loading profile...</span>
+        </section>
+    }
+    else if (_currentAdmin is null)
+    {
+        <section class="prof-edit-card prof-edit-state">
+            <span>Unable to load your profile details.</span>
+        </section>
+    }
+    else
+    {
+        <div class="row g-3">
+            <div class="col-12 col-xl-7">
+                <section class="prof-edit-card h-100">
+                    <div class="prof-edit-card-head">
+                        <div>
+                            <h2 class="prof-edit-card-title">Personal Information</h2>
+                            <p class="prof-edit-card-subtitle">Update the name and contact details shown on your profile.</p>
+                        </div>
+                    </div>
+
+                    <EditForm Model="_profileForm" OnValidSubmit="SaveProfileAsync">
+                        <DataAnnotationsValidator />
+
+                        <div class="row g-3">
+                            <div class="col-12 col-md-6">
+                                <label class="form-label everyday-label" for="profileFullNameInput">Full Name</label>
+                                <InputText id="profileFullNameInput"
+                                           class="form-control everyday-input"
+                                           @bind-Value="_profileForm.FullName"
+                                           placeholder="English letters only"
+                                           disabled="@_isSavingProfile" />
+                                <ValidationMessage For="() => _profileForm.FullName" class="everyday-validation" />
+                            </div>
+
+                            <div class="col-12 col-md-6">
+                                <label class="form-label everyday-label" for="profileUsernameInput">Username</label>
+                                <InputText id="profileUsernameInput"
+                                           class="form-control everyday-input"
+                                           @bind-Value="_profileForm.Username"
+                                           placeholder="e.g. admin.name"
+                                           disabled="@_isSavingProfile" />
+                                <ValidationMessage For="() => _profileForm.Username" class="everyday-validation" />
+                            </div>
+
+                            <div class="col-12 col-md-6">
+                                <label class="form-label everyday-label" for="profileEmailInput">Email</label>
+                                <InputText id="profileEmailInput"
+                                           class="form-control everyday-input"
+                                           @bind-Value="_profileForm.Email"
+                                           placeholder="name@everyday.local"
+                                           disabled="@_isSavingProfile" />
+                                <ValidationMessage For="() => _profileForm.Email" class="everyday-validation" />
+                            </div>
+
+                            <div class="col-12 col-md-6">
+                                <label class="form-label everyday-label" for="profilePhoneInput">Phone (Optional, digits only)</label>
+                                <InputText id="profilePhoneInput"
+                                           class="form-control everyday-input"
+                                           @bind-Value="_profileForm.Phone"
+                                           placeholder="09xxxxxxxxx"
+                                           disabled="@_isSavingProfile" />
+                                <ValidationMessage For="() => _profileForm.Phone" class="everyday-validation" />
+                            </div>
+                        </div>
+
+                        <div class="prof-edit-form-actions">
+                            <a class="btn btn-sm everyday-btn-outline prof-cancel-btn @(_isSavingProfile ? "disabled" : string.Empty)"
+                               href="/admin/profile">
+                                Cancel
+                            </a>
+                            <button type="submit"
+                                    class="btn btn-sm everyday-btn-accent prof-save-btn"
+                                    disabled="@_isSavingProfile">
+                                @(_isSavingProfile ? "Saving..." : "Save Changes")
+                            </button>
+                        </div>
+                    </EditForm>
+                </section>
+            </div>
+
+            <div class="col-12 col-xl-5">
+                <div class="d-flex flex-column gap-3 h-100">
+                    <section class="prof-edit-card">
+                        <div class="prof-edit-card-head">
+                            <div>
+                                <h2 class="prof-edit-card-title">Change Password</h2>
+                                <p class="prof-edit-card-subtitle">Confirm your current password before setting a new one.</p>
+                            </div>
+                            <button type="button"
+                                    class="btn btn-sm everyday-btn-outline prof-toggle-btn"
+                                    @onclick="TogglePasswordVisibility"
+                                    disabled="@_isChangingPassword">
+                                @(_showPasswords ? "Hide" : "Show")
+                            </button>
+                        </div>
+
+                        <EditForm Model="_passwordForm" OnValidSubmit="ChangePasswordAsync">
+                            <DataAnnotationsValidator />
+
+                            <div class="row g-3">
+                                <div class="col-12">
+                                    <label class="form-label everyday-label" for="profileCurrentPasswordInput">Current Password</label>
+                                    <InputText id="profileCurrentPasswordInput"
+                                               type="@(_showPasswords ? "text" : "password")"
+                                               class="form-control everyday-input"
+                                               @bind-Value="_passwordForm.CurrentPassword"
+                                               autocomplete="current-password"
+                                               disabled="@_isChangingPassword" />
+                                    <ValidationMessage For="() => _passwordForm.CurrentPassword" class="everyday-validation" />
+                                </div>
+
+                                <div class="col-12">
+                                    <label class="form-label everyday-label" for="profileNewPasswordInput">New Password</label>
+                                    <InputText id="profileNewPasswordInput"
+                                               type="@(_showPasswords ? "text" : "password")"
+                                               class="form-control everyday-input"
+                                               @bind-Value="_passwordForm.NewPassword"
+                                               autocomplete="new-password"
+                                               disabled="@_isChangingPassword" />
+                                    <ValidationMessage For="() => _passwordForm.NewPassword" class="everyday-validation" />
+                                </div>
+
+                                <div class="col-12">
+                                    <label class="form-label everyday-label" for="profileConfirmPasswordInput">Confirm New Password</label>
+                                    <InputText id="profileConfirmPasswordInput"
+                                               type="@(_showPasswords ? "text" : "password")"
+                                               class="form-control everyday-input"
+                                               @bind-Value="_passwordForm.ConfirmNewPassword"
+                                               autocomplete="new-password"
+                                               disabled="@_isChangingPassword" />
+                                    <ValidationMessage For="() => _passwordForm.ConfirmNewPassword" class="everyday-validation" />
+                                </div>
+                            </div>
+
+                            <div class="prof-edit-form-actions">
+                                <button type="submit"
+                                        class="btn btn-sm everyday-btn-accent prof-save-btn"
+                                        disabled="@_isChangingPassword">
+                                    @(_isChangingPassword ? "Updating..." : "Update Password")
+                                </button>
+                            </div>
+                        </EditForm>
+                    </section>
+
+                    <section class="prof-edit-card">
+                        <div class="prof-edit-card-head">
+                            <div>
+                                <h2 class="prof-edit-card-title">Account &amp; Role</h2>
+                                <p class="prof-edit-card-subtitle">Role and access details are read-only.</p>
+                            </div>
+                        </div>
+
+                        <dl class="prof-edit-detail-list mb-0">
+                            <div class="prof-edit-detail-row">
+                                <dt>Role</dt>
+                                <dd>
+                                    <span class="badge everyday-role-badge">@_currentAdmin.Role.RoleName</span>
+                                </dd>
+                            </div>
+                            <div class="prof-edit-detail-row">
+                                <dt>Portal Access</dt>
+                                <dd>@(_currentAdmin.Role.IsAdminAccess ? "Admin Portal" : "Storefront")</dd>
+                            </div>
+                            <div class="prof-edit-detail-row">
+                                <dt>Account Status</dt>
+                                <dd>
+                                    <span class="badge @(_currentAdmin.User.IsActive ? "bg-success" : "bg-secondary")">
+                                        @(_currentAdmin.User.IsActive ? "Active" : "Disabled")
+                                    </span>
+                                </dd>
+                            </div>
+                        </dl>
+                    </section>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private GetCurrentAdminResponseModel? _currentAdmin;
+    private ProfileFormModel _profileForm = new();
+    private PasswordFormModel _passwordForm = new();
+    private bool _isLoading = true;
+    private bool _isSavingProfile;
+    private bool _isChangingPassword;
+    private bool _showPasswords;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadProfileAsync();
+    }
+
+    private async Task LoadProfileAsync()
+    {
+        _isLoading = true;
+
+        var result = await ApiServices.GetCurrentAdminAsync();
+        if (result.IsSuccess && result.Data is not null)
+        {
+            _currentAdmin = result.Data;
+            ApplyProfileToForm(result.Data.User);
+        }
+        else
+        {
+            Notifications.ShowError(result.Message);
+        }
+
+        _isLoading = false;
+    }
+
+    private void ApplyProfileToForm(AdminUserInfoModel user)
+    {
+        _profileForm.FullName = user.FullName;
+        _profileForm.Username = user.Username;
+        _profileForm.Email = user.Email;
+        _profileForm.Phone = user.Phone;
+    }
+
+    private async Task SaveProfileAsync()
+    {
+        if (_isSavingProfile)
+        {
+            return;
+        }
+
+        _isSavingProfile = true;
+        try
+        {
+            var result = await ApiServices.UpdateCurrentAdminProfileAsync(new UpdateCurrentAdminProfileRequestModel
+            {
+                FullName = _profileForm.FullName,
+                Username = _profileForm.Username,
+                Email = _profileForm.Email,
+                Phone = _profileForm.Phone
+            });
+
+            if (result.IsSuccess && result.Data is not null)
+            {
+                await AuthStateProvider.RefreshProfileAsync();
+                Notifications.ShowSuccess(result.Message);
+                Navigation.NavigateTo("/admin/profile");
+            }
+            else
+            {
+                Notifications.ShowError(result.Message);
+            }
+        }
+        finally
+        {
+            _isSavingProfile = false;
+        }
+    }
+
+    private async Task ChangePasswordAsync()
+    {
+        if (_isChangingPassword)
+        {
+            return;
+        }
+
+        _isChangingPassword = true;
+        try
+        {
+            var result = await ApiServices.ChangeCurrentAdminPasswordAsync(new ChangeCurrentAdminPasswordRequestModel
+            {
+                CurrentPassword = _passwordForm.CurrentPassword,
+                NewPassword = _passwordForm.NewPassword,
+                ConfirmNewPassword = _passwordForm.ConfirmNewPassword
+            });
+
+            if (result.IsSuccess)
+            {
+                _passwordForm = new PasswordFormModel();
+                _showPasswords = false;
+                Notifications.ShowSuccess(result.Message);
+            }
+            else
+            {
+                Notifications.ShowError(result.Message);
+            }
+        }
+        finally
+        {
+            _isChangingPassword = false;
+        }
+    }
+
+    private void TogglePasswordVisibility()
+    {
+        _showPasswords = !_showPasswords;
+    }
+
+    private sealed class ProfileFormModel
+    {
+        [Required(ErrorMessage = "Full name is required.")]
+        [RegularExpression(@"^[A-Za-z\s.'-]+$", ErrorMessage = "Full name must contain English letters only.")]
+        public string FullName { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Username is required.")]
+        [RegularExpression(@"^[A-Za-z0-9._@-]+$", ErrorMessage = "Username must contain only English letters, numbers, or . _ @ - without spaces.")]
+        public string Username { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Email is required.")]
+        [EmailAddress(ErrorMessage = "Enter a valid email address.")]
+        public string Email { get; set; } = string.Empty;
+
+        [RegularExpression(@"^$|^\d+$", ErrorMessage = "Phone number must contain digits only.")]
+        public string? Phone { get; set; }
+    }
+
+    private sealed class PasswordFormModel : IValidatableObject
+    {
+        [Required(ErrorMessage = "Current password is required.")]
+        public string CurrentPassword { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "New password is required.")]
+        public string NewPassword { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Please confirm the new password.")]
+        public string ConfirmNewPassword { get; set; } = string.Empty;
+
+        public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+        {
+            if (!string.IsNullOrEmpty(NewPassword)
+                && !string.Equals(NewPassword, ConfirmNewPassword, StringComparison.Ordinal))
+            {
+                yield return new ValidationResult(
+                    "New password and confirmation password do not match.",
+                    new[] { nameof(ConfirmNewPassword) });
+            }
+        }
+    }
+}

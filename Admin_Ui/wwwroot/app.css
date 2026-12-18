@@ -151,13 +151,62 @@ a, .btn-link {
 }
 
 .everyday-user-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
     font-size: 0.85rem;
     font-weight: 500;
     color: var(--color-primary);
     background-color: var(--color-main-background);
     border: 1px solid var(--color-secondary-background);
     border-radius: 999px;
-    padding: 0.25rem 0.75rem;
+    padding: 0.2rem 0.75rem 0.2rem 0.25rem;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.everyday-user-pill:hover {
+    border-color: var(--color-accent);
+    background-color: var(--color-card);
+}
+
+.everyday-user-avatar {
+    width: 2rem;
+    height: 2rem;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 1px solid var(--color-secondary-background);
+    background-color: var(--color-secondary-background);
+    flex-shrink: 0;
+}
+
+.everyday-user-avatar-fallback {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--color-card);
+    background-color: var(--color-accent);
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+}
+
+.everyday-user-meta {
+    display: inline-flex;
+    flex-direction: column;
+    line-height: 1.15;
+}
+
+.everyday-user-name {
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.everyday-user-role {
+    color: var(--color-accent);
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
 }
 
 .everyday-role-badge {

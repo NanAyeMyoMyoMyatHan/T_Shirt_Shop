@@ -110,6 +110,73 @@ public sealed class ApiServices
             cancellationToken);
     }
 
+    public Task<Result<UpdateCurrentAdminProfileResponseModel>> UpdateCurrentAdminProfileAsync(
+        UpdateCurrentAdminProfileRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        return SendAsync<UpdateCurrentAdminProfileRequestModel, UpdateCurrentAdminProfileResponseModel>(
+            HttpMethod.Put,
+            "api/auth/profile",
+            request,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    public Task<Result<ChangeCurrentAdminPasswordResponseModel>> ChangeCurrentAdminPasswordAsync(
+        ChangeCurrentAdminPasswordRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        return SendAsync<ChangeCurrentAdminPasswordRequestModel, ChangeCurrentAdminPasswordResponseModel>(
+            HttpMethod.Post,
+            "api/auth/change-password",
+            request,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    public async Task<Result<UploadAdminProfilePhotoResponseModel>> UploadAdminProfilePhotoAsync(
+        Stream fileStream,
+        string fileName,
+        string contentType,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var sessionId = _sessionAccessor.SessionId;
+            var session = _sessionStore.GetSession(sessionId);
+            if (session is null || string.IsNullOrWhiteSpace(session.AccessToken))
+            {
+                return Result<UploadAdminProfilePhotoResponseModel>.UnauthorizedError("Your session has expired. Please sign in again.");
+            }
+
+            var client = _httpClientFactory.CreateClient(ApiClientName);
+            using var formContent = new MultipartFormDataContent();
+            using var streamContent = new StreamContent(fileStream);
+            streamContent.Headers.ContentType = new MediaTypeHeaderValue(
+                string.IsNullOrWhiteSpace(contentType) ? "application/octet-stream" : contentType);
+            formContent.Add(streamContent, "Photo", fileName);
+
+            using var message = new HttpRequestMessage(HttpMethod.Post, "api/auth/profile-photo");
+            message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.AccessToken);
+            message.Content = formContent;
+
+            using var response = await client.SendAsync(message, cancellationToken);
+            return await ParseResponseAsync<UploadAdminProfilePhotoResponseModel>(
+                response,
+                sessionId,
+                true,
+                cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "[Admin_Ui] UploadAdminProfilePhotoAsync => Failed uploading profile photo.");
+            return Result<UploadAdminProfilePhotoResponseModel>.SystemError(
+                "Failed to upload profile photo. Please try again.");
+        }
+    }
+
     public Task<Result<GetAdminDashboardResponseModel>> GetDashboardSummaryAsync(
         CancellationToken cancellationToken = default)
     {
