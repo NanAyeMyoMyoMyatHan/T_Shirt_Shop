@@ -53,7 +53,10 @@ public sealed class PermissionManagementService : IPermissionManagementService
 
             var roles = await _database.TblRoles
                 .AsNoTracking()
-                .Where(role => !role.IsDeleted && role.IsActive)
+                .Where(role => !role.IsDeleted
+                               && role.IsActive
+                               && (role.RoleName == PermissionValidationPolicy.AdminRoleName
+                                   || role.RoleName == PermissionValidationPolicy.StaffRoleName))
                 .OrderByDescending(role => role.IsAdminAccess)
                 .ThenBy(role => role.RoleId)
                 .Select(role => new RoleOptionModel
@@ -67,7 +70,8 @@ public sealed class PermissionManagementService : IPermissionManagementService
 
             if (roles.Count == 0)
             {
-                return Result<GetRolePermissionsResponseModel>.NotFoundError("No active roles were found.");
+                return Result<GetRolePermissionsResponseModel>.NotFoundError(
+                    "No active Staff or Admin roles were found.");
             }
 
             RoleOptionModel? selectedRole;
@@ -76,7 +80,8 @@ public sealed class PermissionManagementService : IPermissionManagementService
                 selectedRole = roles.FirstOrDefault(role => role.RoleId == request.RoleId);
                 if (selectedRole is null)
                 {
-                    return Result<GetRolePermissionsResponseModel>.NotFoundError("Selected role was not found.");
+                    return Result<GetRolePermissionsResponseModel>.ValidationError(
+                        "Permissions can only be managed for the Staff and Admin roles.");
                 }
             }
             else
@@ -131,6 +136,12 @@ public sealed class PermissionManagementService : IPermissionManagementService
             if (role is null)
             {
                 return Result<UpdateRolePermissionsResponseModel>.NotFoundError("Selected role was not found or is inactive.");
+            }
+
+            var roleValidation = _validationPolicy.ValidateManageableRole(role.RoleName);
+            if (!roleValidation.IsSuccess)
+            {
+                return Result<UpdateRolePermissionsResponseModel>.ValidationError(roleValidation.Message);
             }
 
             var requestedIds = request.PermissionIds.Distinct().ToArray();

@@ -5,6 +5,35 @@ namespace Admin_Domain.Features.Admin.Permissions;
 
 public sealed class PermissionValidationPolicy
 {
+    public const string AdminRoleName = "Admin";
+    public const string StaffRoleName = "Staff";
+
+    public static bool IsManageableRoleName(string? roleName)
+    {
+        var normalizedRoleName = roleName?.Trim();
+
+        return string.Equals(normalizedRoleName, AdminRoleName, StringComparison.OrdinalIgnoreCase)
+               || string.Equals(normalizedRoleName, StaffRoleName, StringComparison.OrdinalIgnoreCase);
+    }
+
+    public Result<bool> ValidateManageableRole(string? roleName)
+    {
+        try
+        {
+            if (!IsManageableRoleName(roleName))
+            {
+                return Result<bool>.ValidationError(
+                    "Permissions can only be managed for the Staff and Admin roles.");
+            }
+
+            return Result<bool>.Success(true);
+        }
+        catch
+        {
+            return Result<bool>.SystemError("Could not validate the selected role.");
+        }
+    }
+
     public Result<bool> ValidateUpdate(UpdateRolePermissionsRequestModel? request)
     {
         try
