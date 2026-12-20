@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using Admin_Model.Features.Auth;
 using Admin_Model.Features.Colors;
 using Admin_Model.Features.Inventory;
+using Admin_Model.Features.Loyalty;
 using Admin_Model.Features.Orders;
 using Admin_Model.Features.Permissions;
 using Admin_Model.Features.ProductImages;
@@ -730,6 +731,82 @@ public sealed class ApiServices
         return SendAsync<CancelOrderRequestModel, CancelOrderResponseModel>(
             HttpMethod.Post,
             "api/admin/orders/cancel",
+            request,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    public Task<Result<LoyaltySettingsResponseModel>> GetLoyaltySettingsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return SendAsync<GetLoyaltySettingsRequestModel, LoyaltySettingsResponseModel>(
+            HttpMethod.Post,
+            "api/admin/loyalty/settings",
+            new GetLoyaltySettingsRequestModel(),
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    public Task<Result<UpdateLoyaltyStatusResponseModel>> ToggleLoyaltySystemAsync(
+        UpdateLoyaltyStatusRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        return SendAsync<UpdateLoyaltyStatusRequestModel, UpdateLoyaltyStatusResponseModel>(
+            HttpMethod.Post,
+            "api/admin/loyalty/toggle",
+            request,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    public Task<Result<GetCustomerLoyaltyPointsResponseModel>> GetCustomerLoyaltyPointsAsync(
+        GetCustomerLoyaltyPointsRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        return SendAsync<GetCustomerLoyaltyPointsRequestModel, GetCustomerLoyaltyPointsResponseModel>(
+            HttpMethod.Post,
+            "api/admin/loyalty/customers",
+            request,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    public Task<Result<LookupCustomerBalanceResponseModel>> LookupCustomerBalanceAsync(
+        LookupCustomerBalanceRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        return SendAsync<LookupCustomerBalanceRequestModel, LookupCustomerBalanceResponseModel>(
+            HttpMethod.Post,
+            "api/admin/loyalty/customers/lookup",
+            request,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    public Task<Result<GetActiveRewardsResponseModel>> GetActiveRewardsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return SendAsync<GetActiveRewardsRequestModel, GetActiveRewardsResponseModel>(
+            HttpMethod.Post,
+            "api/admin/loyalty/rewards/active",
+            new GetActiveRewardsRequestModel(),
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    public Task<Result<ClaimLoyaltyRewardResponseModel>> ClaimLoyaltyRewardAsync(
+        ClaimLoyaltyRewardRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        return SendAsync<ClaimLoyaltyRewardRequestModel, ClaimLoyaltyRewardResponseModel>(
+            HttpMethod.Post,
+            "api/admin/loyalty/rewards/claim",
             request,
             requiresAuth: true,
             explicitSessionId: null,

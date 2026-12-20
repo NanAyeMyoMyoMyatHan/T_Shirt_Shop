@@ -19,10 +19,6 @@ public partial class TblProductVariant
 
     public int StockQuantity { get; set; }
 
-    public int ReservedQuantity { get; set; }
-
-    public byte[] RowVersion { get; set; } = null!;
-
     public bool IsDeleted { get; set; }
 
     public DateTime? DeletedAt { get; set; }
@@ -32,6 +28,10 @@ public partial class TblProductVariant
     public DateTime CreatedAt { get; set; }
 
     public DateTime? UpdatedAt { get; set; }
+
+    public int ReservedQuantity { get; set; }
+
+    public byte[] RowVersion { get; set; } = null!;
 
     public virtual TblColor Color { get; set; } = null!;
 
@@ -44,4 +44,6 @@ public partial class TblProductVariant
     public virtual ICollection<TblCartItem> TblCartItems { get; set; } = new List<TblCartItem>();
 
     public virtual ICollection<TblOrderItem> TblOrderItems { get; set; } = new List<TblOrderItem>();
+
+    public virtual ICollection<TblStockMovement> TblStockMovements { get; set; } = new List<TblStockMovement>();
 }

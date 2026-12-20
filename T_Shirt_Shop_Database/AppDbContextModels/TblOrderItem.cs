@@ -13,10 +13,6 @@ public partial class TblOrderItem
 
     public string ProductName { get; set; } = null!;
 
-    public string? ProductCode { get; set; }
-
-    public string? Sku { get; set; }
-
     public string SizeName { get; set; } = null!;
 
     public string ColorName { get; set; } = null!;
@@ -26,6 +22,10 @@ public partial class TblOrderItem
     public int Quantity { get; set; }
 
     public decimal? Subtotal { get; set; }
+
+    public string? ProductCode { get; set; }
+
+    public string? Sku { get; set; }
 
     public virtual TblOrder Order { get; set; } = null!;
 

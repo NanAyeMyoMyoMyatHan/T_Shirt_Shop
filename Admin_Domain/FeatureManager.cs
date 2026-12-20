@@ -4,6 +4,7 @@ using Admin_Domain.Features.Admin.Auth;
 using Admin_Domain.Features.Admin.Color;
 using Admin_Domain.Features.Admin.Dashboard;
 using Admin_Domain.Features.Admin.Inventory;
+using Admin_Domain.Features.Admin.Loyalty;
 using Admin_Domain.Features.Admin.Order;
 using Admin_Domain.Features.Admin.Permissions;
 using Admin_Domain.Features.Admin.Product;
@@ -40,6 +41,8 @@ public static class FeatureManager
 
         builder.Services.AddScoped<IInventoryService, InventoryService>();
         builder.Services.AddScoped<InventoryValidationPolicy>();
+
+        builder.Services.AddScoped<ILoyaltyPointService, LoyaltyPointService>();
 
         builder.Services.AddScoped<IOrderStockService, OrderStockService>();
         builder.Services.AddScoped<IOrderService, OrderService>();

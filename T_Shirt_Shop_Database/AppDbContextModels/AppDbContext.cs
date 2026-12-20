@@ -17,6 +17,8 @@ public partial class AppDbContext : DbContext
 
     public virtual DbSet<TblColor> TblColors { get; set; }
 
+    public virtual DbSet<TblCustomerLoyaltyPoint> TblCustomerLoyaltyPoints { get; set; }
+
     public virtual DbSet<TblOrder> TblOrders { get; set; }
 
     public virtual DbSet<TblOrderItem> TblOrderItems { get; set; }
@@ -40,6 +42,8 @@ public partial class AppDbContext : DbContext
     public virtual DbSet<TblSize> TblSizes { get; set; }
 
     public virtual DbSet<TblStockMovement> TblStockMovements { get; set; }
+
+    public virtual DbSet<TblSystemSetting> TblSystemSettings { get; set; }
 
     public virtual DbSet<TblUser> TblUsers { get; set; }
 
@@ -115,6 +119,25 @@ public partial class AppDbContext : DbContext
                 .HasConstraintName("FK_Colors_DeletedBy");
         });
 
+        modelBuilder.Entity<TblCustomerLoyaltyPoint>(entity =>
+        {
+            entity.HasKey(e => e.CustomerLoyaltyPointId).HasName("PK__tblCusto__19CBAC2E94129C0D");
+
+            entity.ToTable("tblCustomerLoyaltyPoint");
+
+            entity.HasIndex(e => e.UserId, "UX_tblCustomerLoyaltyPoint_UserId").IsUnique();
+
+            entity.Property(e => e.AccountId).HasMaxLength(100);
+            entity.Property(e => e.CurrentBalance).HasColumnType("decimal(18, 2)");
+            entity.Property(e => e.LifetimePoints).HasColumnType("decimal(18, 2)");
+            entity.Property(e => e.UpdatedAt).HasDefaultValueSql("(sysutcdatetime())");
+
+            entity.HasOne(d => d.User).WithOne(p => p.TblCustomerLoyaltyPoint)
+                .HasForeignKey<TblCustomerLoyaltyPoint>(d => d.UserId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_tblCustomerLoyaltyPoint_User");
+        });
+
         modelBuilder.Entity<TblOrder>(entity =>
         {
             entity.HasKey(e => e.OrderId).HasName("PK__Orders__C3905BCFF28D9A74");
@@ -146,7 +169,11 @@ public partial class AppDbContext : DbContext
                 .HasForeignKey(d => d.AddressId)
                 .HasConstraintName("FK_Orders_UserAddresses");
 
-            entity.HasOne(d => d.User).WithMany(p => p.TblOrders)
+            entity.HasOne(d => d.CancelledByNavigation).WithMany(p => p.TblOrderCancelledByNavigations)
+                .HasForeignKey(d => d.CancelledBy)
+                .HasConstraintName("FK_Orders_CancelledBy");
+
+            entity.HasOne(d => d.User).WithMany(p => p.TblOrderUsers)
                 .HasForeignKey(d => d.UserId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_Orders_Users");
@@ -235,14 +262,21 @@ public partial class AppDbContext : DbContext
 
             entity.HasIndex(e => e.ProductName, "IX_Products_ProductName").HasFilter("([IsDeleted]=(0))");
 
+            entity.HasIndex(e => e.ProductCode, "UX_Products_ProductCode_Active")
+                .IsUnique()
+                .HasFilter("([IsDeleted]=(0) AND [ProductCode] IS NOT NULL)");
+
             entity.Property(e => e.BasePrice).HasColumnType("decimal(10, 2)");
             entity.Property(e => e.CreatedAt).HasDefaultValueSql("(getdate())");
             entity.Property(e => e.IsActive).HasDefaultValue(true);
-            entity.Property(e => e.IsArchived).HasDefaultValue(false);
             entity.Property(e => e.ProductCode).HasMaxLength(50);
             entity.Property(e => e.ProductName).HasMaxLength(150);
 
-            entity.HasOne(d => d.DeletedByNavigation).WithMany(p => p.TblProducts)
+            entity.HasOne(d => d.ArchivedByNavigation).WithMany(p => p.TblProductArchivedByNavigations)
+                .HasForeignKey(d => d.ArchivedBy)
+                .HasConstraintName("FK_Products_ArchivedBy");
+
+            entity.HasOne(d => d.DeletedByNavigation).WithMany(p => p.TblProductDeletedByNavigations)
                 .HasForeignKey(d => d.DeletedBy)
                 .HasConstraintName("FK_Products_DeletedBy");
         });
@@ -284,7 +318,6 @@ public partial class AppDbContext : DbContext
 
             entity.Property(e => e.CreatedAt).HasDefaultValueSql("(getdate())");
             entity.Property(e => e.Price).HasColumnType("decimal(10, 2)");
-            entity.Property(e => e.ReservedQuantity).HasDefaultValue(0);
             entity.Property(e => e.RowVersion)
                 .IsRowVersion()
                 .IsConcurrencyToken();
@@ -390,27 +423,49 @@ public partial class AppDbContext : DbContext
 
             entity.ToTable("tblStockMovement");
 
+            entity.HasIndex(e => e.CreatedAt, "IX_StockMovements_CreatedAt").IsDescending();
+
+            entity.HasIndex(e => e.OrderId, "IX_StockMovements_OrderId");
+
+            entity.HasIndex(e => e.ProductId, "IX_StockMovements_ProductId");
+
+            entity.HasIndex(e => e.VariantId, "IX_StockMovements_VariantId");
+
             entity.Property(e => e.CreatedAt).HasDefaultValueSql("(getutcdate())");
             entity.Property(e => e.MovementType).HasMaxLength(50);
             entity.Property(e => e.Reason).HasMaxLength(255);
 
-            entity.HasOne(d => d.Order).WithMany()
+            entity.HasOne(d => d.Order).WithMany(p => p.TblStockMovements)
                 .HasForeignKey(d => d.OrderId)
                 .HasConstraintName("FK_StockMovements_Orders");
 
-            entity.HasOne(d => d.PerformedByNavigation).WithMany()
+            entity.HasOne(d => d.PerformedByNavigation).WithMany(p => p.TblStockMovements)
                 .HasForeignKey(d => d.PerformedBy)
                 .HasConstraintName("FK_StockMovements_PerformedBy");
 
-            entity.HasOne(d => d.Product).WithMany()
+            entity.HasOne(d => d.Product).WithMany(p => p.TblStockMovements)
                 .HasForeignKey(d => d.ProductId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_StockMovements_Products");
 
-            entity.HasOne(d => d.Variant).WithMany()
+            entity.HasOne(d => d.Variant).WithMany(p => p.TblStockMovements)
                 .HasForeignKey(d => d.VariantId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_StockMovements_Variants");
+        });
+
+        modelBuilder.Entity<TblSystemSetting>(entity =>
+        {
+            entity.HasKey(e => e.SystemSettingId).HasName("PK__tblSyste__0191E9BDC73915FA");
+
+            entity.ToTable("tblSystemSetting");
+
+            entity.HasIndex(e => e.SettingKey, "UX_tblSystemSetting_SettingKey").IsUnique();
+
+            entity.Property(e => e.Description).HasMaxLength(300);
+            entity.Property(e => e.SettingKey).HasMaxLength(100);
+            entity.Property(e => e.SettingValue).HasMaxLength(500);
+            entity.Property(e => e.UpdatedAt).HasDefaultValueSql("(sysutcdatetime())");
         });
 
         modelBuilder.Entity<TblUser>(entity =>
@@ -433,6 +488,7 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.IsActive).HasDefaultValue(true);
             entity.Property(e => e.PasswordHash).HasMaxLength(255);
             entity.Property(e => e.Phone).HasMaxLength(20);
+            entity.Property(e => e.ProfileImageUrl).HasMaxLength(500);
             entity.Property(e => e.Role)
                 .HasMaxLength(50)
                 .HasDefaultValue("Customer");

@@ -15,8 +15,6 @@ public partial class TblUser
 
     public string? Phone { get; set; }
 
-    public string? ProfileImageUrl { get; set; }
-
     public string Role { get; set; } = null!;
 
     public bool IsDeleted { get; set; }
@@ -33,6 +31,8 @@ public partial class TblUser
 
     public bool IsActive { get; set; }
 
+    public string? ProfileImageUrl { get; set; }
+
     public virtual TblUser? DeletedByNavigation { get; set; }
 
     public virtual ICollection<TblUser> InverseDeletedByNavigation { get; set; } = new List<TblUser>();
@@ -47,19 +47,27 @@ public partial class TblUser
 
     public virtual ICollection<TblColor> TblColors { get; set; } = new List<TblColor>();
 
-    public virtual ICollection<TblOrder> TblOrders { get; set; } = new List<TblOrder>();
+    public virtual TblCustomerLoyaltyPoint? TblCustomerLoyaltyPoint { get; set; }
+
+    public virtual ICollection<TblOrder> TblOrderCancelledByNavigations { get; set; } = new List<TblOrder>();
+
+    public virtual ICollection<TblOrder> TblOrderUsers { get; set; } = new List<TblOrder>();
 
     public virtual ICollection<TblPayment> TblPayments { get; set; } = new List<TblPayment>();
+
+    public virtual ICollection<TblProduct> TblProductArchivedByNavigations { get; set; } = new List<TblProduct>();
+
+    public virtual ICollection<TblProduct> TblProductDeletedByNavigations { get; set; } = new List<TblProduct>();
 
     public virtual ICollection<TblProductImage> TblProductImages { get; set; } = new List<TblProductImage>();
 
     public virtual ICollection<TblProductVariant> TblProductVariants { get; set; } = new List<TblProductVariant>();
 
-    public virtual ICollection<TblProduct> TblProducts { get; set; } = new List<TblProduct>();
-
     public virtual ICollection<TblRevokedToken> TblRevokedTokens { get; set; } = new List<TblRevokedToken>();
 
     public virtual ICollection<TblSize> TblSizes { get; set; } = new List<TblSize>();
+
+    public virtual ICollection<TblStockMovement> TblStockMovements { get; set; } = new List<TblStockMovement>();
 
     public virtual ICollection<TblUserAddress> TblUserAddressDeletedByNavigations { get; set; } = new List<TblUserAddress>();
 

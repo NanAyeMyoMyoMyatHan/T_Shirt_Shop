@@ -1,7 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using T_Shirt_Shop_Database.AppDbContextModels;
+using Admin_Domain.Features.Admin.Loyalty;
 using Admin_Domain.Features.Admin.User;
+using Admin_Model.Features.Loyalty;
 using Admin_Model.Features.Orders;
 using T_Shirt_Shop_Shared;
 
@@ -24,17 +26,20 @@ public sealed class OrderService : IOrderService
     private readonly AppDbContext _database;
     private readonly OrderValidationPolicy _validationPolicy;
     private readonly IOrderStockService _orderStockService;
+    private readonly ILoyaltyPointService _loyaltyPointService;
     private readonly ILogger<OrderService> _logger;
 
     public OrderService(
         AppDbContext database,
         OrderValidationPolicy validationPolicy,
         IOrderStockService orderStockService,
+        ILoyaltyPointService loyaltyPointService,
         ILogger<OrderService> logger)
     {
         _database = database;
         _validationPolicy = validationPolicy;
         _orderStockService = orderStockService;
+        _loyaltyPointService = loyaltyPointService;
         _logger = logger;
     }
 
@@ -441,6 +446,11 @@ public sealed class OrderService : IOrderService
 
             await _database.SaveChangesAsync(cancellationToken);
 
+            if (string.Equals(targetStatus, OrderStatuses.Delivered, StringComparison.OrdinalIgnoreCase))
+            {
+                await AwardLoyaltyPointsForDeliveredOrderAsync(order, cancellationToken);
+            }
+
             _logger.LogInformation(
                 "[Admin_Domain] UpdateStatusAsync => Order status updated. OrderId={OrderId}, From={From}, To={To}",
                 order.OrderId,
@@ -463,6 +473,49 @@ public sealed class OrderService : IOrderService
             _logger.LogError(exception, "[Admin_Domain] UpdateStatusAsync => Failed updating order status. OrderId={OrderId}", request?.OrderId ?? 0);
             return Result<UpdateOrderStatusResponseModel>.SystemError("Could not update order status.");
         }
+    }
+
+    private async Task AwardLoyaltyPointsForDeliveredOrderAsync(
+        TblOrder order,
+        CancellationToken cancellationToken)
+    {
+        if (!await _loyaltyPointService.IsLoyaltyEnabledAsync(cancellationToken))
+        {
+            _logger.LogInformation(
+                "[Admin_Domain] AwardLoyaltyPointsForDeliveredOrderAsync => Loyalty system is disabled. Skipping award. OrderId={OrderId}",
+                order.OrderId);
+            return;
+        }
+
+        var customer = await _database.TblUsers
+            .AsNoTracking()
+            .FirstOrDefaultAsync(u => u.UserId == order.UserId, cancellationToken);
+
+        var loyaltyRequest = new AwardLoyaltyPointsRequestModel
+        {
+            ExternalUserId = order.UserId.ToString(),
+            CustomerAmount = order.TotalAmount,
+            ReferenceId = order.OrderNumber,
+            FullName = customer?.FullName ?? order.ShippingRecipientName,
+            Email = customer?.Email,
+            Mobile = !string.IsNullOrWhiteSpace(customer?.Phone) ? customer.Phone : order.ShippingPhoneNumber,
+            Description = $"Order {order.OrderNumber} delivered"
+        };
+
+        var loyaltyResult = await _loyaltyPointService.AwardPointsAsync(loyaltyRequest, cancellationToken);
+        if (!loyaltyResult.IsSuccess)
+        {
+            _logger.LogWarning(
+                "[Admin_Domain] AwardLoyaltyPointsForDeliveredOrderAsync => Order delivered, but awarding loyalty points failed. OrderId={OrderId}, Message={Message}",
+                order.OrderId,
+                loyaltyResult.Message);
+            return;
+        }
+
+        _logger.LogInformation(
+            "[Admin_Domain] AwardLoyaltyPointsForDeliveredOrderAsync => Loyalty points awarded for delivered order. OrderId={OrderId}, CurrentBalance={CurrentBalance}",
+            order.OrderId,
+            loyaltyResult.Data?.CurrentBalance);
     }
 
     public async Task<Result<CancelOrderResponseModel>> CancelOrderAsync(

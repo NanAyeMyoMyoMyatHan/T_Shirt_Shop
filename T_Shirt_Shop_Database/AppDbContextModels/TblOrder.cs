@@ -23,9 +23,9 @@ public partial class TblOrder
 
     public string OrderStatus { get; set; } = null!;
 
-    public string OrderSource { get; set; } = "Online";
+    public DateTime CreatedAt { get; set; }
 
-    public string? Notes { get; set; }
+    public DateTime? UpdatedAt { get; set; }
 
     public string? CancelReason { get; set; }
 
@@ -33,15 +33,19 @@ public partial class TblOrder
 
     public int? CancelledBy { get; set; }
 
-    public DateTime CreatedAt { get; set; }
+    public string OrderSource { get; set; } = null!;
 
-    public DateTime? UpdatedAt { get; set; }
+    public string? Notes { get; set; }
 
     public virtual TblUserAddress? Address { get; set; }
+
+    public virtual TblUser? CancelledByNavigation { get; set; }
 
     public virtual ICollection<TblOrderItem> TblOrderItems { get; set; } = new List<TblOrderItem>();
 
     public virtual ICollection<TblPayment> TblPayments { get; set; } = new List<TblPayment>();
+
+    public virtual ICollection<TblStockMovement> TblStockMovements { get; set; } = new List<TblStockMovement>();
 
     public virtual TblUser User { get; set; } = null!;
 }
