@@ -1,0 +1,449 @@
+using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Customer_Model.Features.Orders;
+using T_Shirt_Shop_Database.AppDbContextModels;
+using T_Shirt_Shop_Shared;
+
+namespace Customer_Domain.Features.Customer.Orders;
+
+public interface ICustomerOrderService
+{
+    Task<Result<PlaceOrderResponseModel>> PlaceOrderAsync(
+        int userId,
+        PlaceOrderRequestModel request,
+        CancellationToken cancellationToken = default);
+
+    Task<Result<GetCustomerOrdersResponseModel>> GetMyOrdersAsync(
+        int userId,
+        GetCustomerOrdersRequestModel request,
+        CancellationToken cancellationToken = default);
+
+    Task<Result<GetCustomerOrderDetailResponseModel>> GetOrderDetailAsync(
+        int userId,
+        int orderId,
+        CancellationToken cancellationToken = default);
+}
+
+public sealed partial class CustomerOrderService : ICustomerOrderService
+{
+    private const decimal FreeShippingThreshold = 50000m;
+    private const decimal StandardShippingFee = 3000m;
+    private const decimal ExpressShippingFee = 5500m;
+
+    private static readonly HashSet<string> SupportedPaymentMethods = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Cash on Delivery",
+        "COD",
+        "KBZPay",
+        "WavePay",
+        "Bank Transfer"
+    };
+
+    [GeneratedRegex(@"^[A-Za-z\s.'-]+$")]
+    private static partial Regex AllowedNamePattern();
+
+    [GeneratedRegex(@"^[0-9]+$")]
+    private static partial Regex DigitsOnlyPattern();
+
+    private readonly AppDbContext _database;
+    private readonly ILogger<CustomerOrderService> _logger;
+
+    public CustomerOrderService(AppDbContext database, ILogger<CustomerOrderService> logger)
+    {
+        _database = database;
+        _logger = logger;
+    }
+
+    public async Task<Result<PlaceOrderResponseModel>> PlaceOrderAsync(
+        int userId,
+        PlaceOrderRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            if (userId <= 0)
+            {
+                return Result<PlaceOrderResponseModel>.UnauthorizedError("Please sign in to place an order.");
+            }
+
+            if (request is null)
+            {
+                return Result<PlaceOrderResponseModel>.ValidationError("Order details are required.");
+            }
+
+            var recipientName = request.RecipientName?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(recipientName) || !AllowedNamePattern().IsMatch(recipientName))
+            {
+                return Result<PlaceOrderResponseModel>.ValidationError(
+                    "Recipient name is required and must contain English letters only.");
+            }
+
+            var phoneNumber = request.PhoneNumber?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(phoneNumber) || !DigitsOnlyPattern().IsMatch(phoneNumber))
+            {
+                return Result<PlaceOrderResponseModel>.ValidationError(
+                    "Phone number is required and must contain digits (0-9) only.");
+            }
+
+            var shippingAddress = request.ShippingAddress?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(shippingAddress))
+            {
+                return Result<PlaceOrderResponseModel>.ValidationError("Delivery address is required.");
+            }
+
+            var paymentMethod = request.PaymentMethod?.Trim() ?? string.Empty;
+            if (!SupportedPaymentMethods.Contains(paymentMethod))
+            {
+                return Result<PlaceOrderResponseModel>.ValidationError("Please select a supported payment method.");
+            }
+
+            var cart = await _database.TblCarts
+                .FirstOrDefaultAsync(c => c.UserId == userId && !c.IsDeleted, cancellationToken);
+
+            if (cart is null)
+            {
+                return Result<PlaceOrderResponseModel>.ValidationError("Your shopping bag is empty.");
+            }
+
+            var cartItems = await _database.TblCartItems
+                .Where(i => i.CartId == cart.CartId && !i.IsDeleted)
+                .ToListAsync(cancellationToken);
+
+            if (cartItems.Count == 0)
+            {
+                return Result<PlaceOrderResponseModel>.ValidationError("Your shopping bag is empty.");
+            }
+
+            var variantIds = cartItems.Select(i => i.VariantId).Distinct().ToList();
+            var variants = await _database.TblProductVariants
+                .Where(v => variantIds.Contains(v.VariantId) && !v.IsDeleted)
+                .ToListAsync(cancellationToken);
+
+            var productIds = variants.Select(v => v.ProductId).Distinct().ToList();
+            var products = await _database.TblProducts
+                .AsNoTracking()
+                .Where(p => productIds.Contains(p.ProductId) && !p.IsDeleted && p.IsActive && !p.IsArchived)
+                .ToListAsync(cancellationToken);
+
+            var colors = await _database.TblColors.AsNoTracking().Where(c => !c.IsDeleted).ToListAsync(cancellationToken);
+            var sizes = await _database.TblSizes.AsNoTracking().Where(s => !s.IsDeleted).ToListAsync(cancellationToken);
+
+            var variantMap = variants.ToDictionary(v => v.VariantId);
+            var productMap = products.ToDictionary(p => p.ProductId);
+            var colorMap = colors.ToDictionary(c => c.ColorId);
+            var sizeMap = sizes.ToDictionary(s => s.SizeId);
+
+            decimal itemsSubtotal = 0m;
+            var orderItems = new List<TblOrderItem>(cartItems.Count);
+
+            foreach (var cartItem in cartItems)
+            {
+                if (!variantMap.TryGetValue(cartItem.VariantId, out var variant)
+                    || !productMap.TryGetValue(variant.ProductId, out var product))
+                {
+                    return Result<PlaceOrderResponseModel>.ValidationError(
+                        "One or more items in your bag are no longer available.");
+                }
+
+                var availableStock = Math.Max(0, variant.StockQuantity - variant.ReservedQuantity);
+                if (cartItem.Quantity <= 0 || cartItem.Quantity > availableStock)
+                {
+                    return Result<PlaceOrderResponseModel>.ValidationError(
+                        $"{product.ProductName} only has {availableStock} item(s) available in stock.");
+                }
+
+                var unitPrice = variant.Price > 0 ? variant.Price : product.BasePrice;
+                var lineSubtotal = unitPrice * cartItem.Quantity;
+                itemsSubtotal += lineSubtotal;
+
+                variant.ReservedQuantity += cartItem.Quantity;
+                variant.UpdatedAt = DateTime.UtcNow;
+
+                orderItems.Add(new TblOrderItem
+                {
+                    VariantId = variant.VariantId,
+                    ProductName = product.ProductName,
+                    ProductCode = product.ProductCode,
+                    Sku = variant.Sku,
+                    ColorName = colorMap.GetValueOrDefault(variant.ColorId)?.ColorName ?? string.Empty,
+                    SizeName = sizeMap.GetValueOrDefault(variant.SizeId)?.SizeName ?? string.Empty,
+                    UnitPrice = unitPrice,
+                    Quantity = cartItem.Quantity,
+                    Subtotal = lineSubtotal
+                });
+            }
+
+            var shippingFee = CalculateShippingFee(itemsSubtotal, request.ShippingMethod);
+            var totalAmount = itemsSubtotal + shippingFee;
+            var now = DateTime.UtcNow;
+            var orderNumber = $"TL-{now:yyyyMMdd}-{Random.Shared.Next(1000, 9999)}";
+
+            var order = new TblOrder
+            {
+                UserId = userId,
+                AddressId = request.AddressId,
+                OrderNumber = orderNumber,
+                ShippingRecipientName = recipientName,
+                ShippingPhoneNumber = phoneNumber,
+                ShippingAddress = shippingAddress,
+                TotalAmount = totalAmount,
+                OrderStatus = "Pending",
+                OrderSource = "Online",
+                Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim(),
+                CreatedAt = now
+            };
+
+            foreach (var orderItem in orderItems)
+            {
+                order.TblOrderItems.Add(orderItem);
+            }
+
+            order.TblPayments.Add(new TblPayment
+            {
+                PaymentMethod = paymentMethod,
+                Amount = totalAmount,
+                PaymentStatus = "Pending",
+                CreatedAt = now
+            });
+
+            _database.TblOrders.Add(order);
+
+            foreach (var cartItem in cartItems)
+            {
+                cartItem.IsDeleted = true;
+                cartItem.DeletedAt = now;
+                cartItem.DeletedBy = userId;
+            }
+
+            cart.UpdatedAt = now;
+            await _database.SaveChangesAsync(cancellationToken);
+
+            _logger.LogInformation(
+                "[Customer_Domain] PlaceOrderAsync => Order placed successfully. OrderId={OrderId}, OrderNumber={OrderNumber}, UserId={UserId}",
+                order.OrderId,
+                order.OrderNumber,
+                userId);
+
+            return Result<PlaceOrderResponseModel>.Success(
+                new PlaceOrderResponseModel
+                {
+                    OrderId = order.OrderId,
+                    OrderNumber = order.OrderNumber,
+                    TotalAmount = order.TotalAmount,
+                    OrderStatus = order.OrderStatus
+                },
+                "Thank you! Your TeeLove order has been placed.");
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "[Customer_Domain] PlaceOrderAsync => Failed placing order for UserId={UserId}", userId);
+            return Result<PlaceOrderResponseModel>.SystemError("Could not place your order right now. Please try again.");
+        }
+    }
+
+    public async Task<Result<GetCustomerOrdersResponseModel>> GetMyOrdersAsync(
+        int userId,
+        GetCustomerOrdersRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            if (userId <= 0)
+            {
+                return Result<GetCustomerOrdersResponseModel>.UnauthorizedError("Please sign in to view your orders.");
+            }
+
+            request ??= new GetCustomerOrdersRequestModel();
+            var pageNo = request.PageNo.NormalizePageNo();
+            var pageSize = request.PageSize.NormalizePageSize();
+
+            var query = _database.TblOrders
+                .AsNoTracking()
+                .Where(o => o.UserId == userId);
+
+            if (!string.IsNullOrWhiteSpace(request.Status)
+                && !string.Equals(request.Status, "All", StringComparison.OrdinalIgnoreCase))
+            {
+                var status = request.Status.Trim();
+                query = query.Where(o => o.OrderStatus == status);
+            }
+
+            var orders = await query
+                .OrderByDescending(o => o.CreatedAt)
+                .ToListAsync(cancellationToken);
+
+            var totalCount = orders.Count;
+            var pagedOrders = orders
+                .Skip(pageNo.GetPageOffset(pageSize))
+                .Take(pageSize)
+                .ToList();
+
+            var orderIds = pagedOrders.Select(o => o.OrderId).ToList();
+            var items = await _database.TblOrderItems
+                .AsNoTracking()
+                .Where(i => orderIds.Contains(i.OrderId))
+                .ToListAsync(cancellationToken);
+
+            var payments = await _database.TblPayments
+                .AsNoTracking()
+                .Where(p => orderIds.Contains(p.OrderId))
+                .ToListAsync(cancellationToken);
+
+            var variantIds = items.Select(i => i.VariantId).Distinct().ToList();
+            var variants = await _database.TblProductVariants
+                .AsNoTracking()
+                .Where(v => variantIds.Contains(v.VariantId))
+                .ToListAsync(cancellationToken);
+            var productIds = variants.Select(v => v.ProductId).Distinct().ToList();
+            var images = await _database.TblProductImages
+                .AsNoTracking()
+                .Where(i => !i.IsDeleted && productIds.Contains(i.ProductId))
+                .OrderByDescending(i => i.IsPrimary)
+                .ThenBy(i => i.DisplayOrder)
+                .ToListAsync(cancellationToken);
+
+            var variantToProduct = variants.ToDictionary(v => v.VariantId, v => v.ProductId);
+            var productImageMap = images.GroupBy(i => i.ProductId).ToDictionary(g => g.Key, g => g.First().ImageUrl);
+            var itemsByOrder = items.GroupBy(i => i.OrderId).ToDictionary(g => g.Key, g => g.ToList());
+            var paymentsByOrder = payments.GroupBy(p => p.OrderId).ToDictionary(g => g.Key, g => g.First());
+
+            var summaries = pagedOrders.Select(order =>
+            {
+                itemsByOrder.TryGetValue(order.OrderId, out var orderItems);
+                orderItems ??= new List<TblOrderItem>();
+                paymentsByOrder.TryGetValue(order.OrderId, out var payment);
+
+                var firstItem = orderItems.FirstOrDefault();
+                string? firstImageUrl = null;
+                if (firstItem is not null && variantToProduct.TryGetValue(firstItem.VariantId, out var pid))
+                {
+                    productImageMap.TryGetValue(pid, out firstImageUrl);
+                }
+
+                return new CustomerOrderSummaryModel
+                {
+                    OrderId = order.OrderId,
+                    OrderNumber = order.OrderNumber,
+                    CreatedAt = order.CreatedAt,
+                    TotalAmount = order.TotalAmount,
+                    OrderStatus = order.OrderStatus,
+                    PaymentMethod = payment?.PaymentMethod ?? "Cash on Delivery",
+                    PaymentStatus = payment?.PaymentStatus ?? "Pending",
+                    ItemCount = orderItems.Sum(i => i.Quantity),
+                    FirstProductName = firstItem?.ProductName,
+                    FirstProductImageUrl = firstImageUrl
+                };
+            }).ToList();
+
+            return Result<GetCustomerOrdersResponseModel>.Success(
+                new GetCustomerOrdersResponseModel
+                {
+                    Orders = summaries,
+                    TotalCount = totalCount,
+                    PageNo = pageNo,
+                    PageSize = pageSize
+                },
+                "Orders loaded.");
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "[Customer_Domain] GetMyOrdersAsync => Failed loading orders for UserId={UserId}", userId);
+            return Result<GetCustomerOrdersResponseModel>.SystemError("Unable to load your orders right now.");
+        }
+    }
+
+    public async Task<Result<GetCustomerOrderDetailResponseModel>> GetOrderDetailAsync(
+        int userId,
+        int orderId,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            if (userId <= 0)
+            {
+                return Result<GetCustomerOrderDetailResponseModel>.UnauthorizedError("Please sign in to view order details.");
+            }
+
+            if (orderId <= 0)
+            {
+                return Result<GetCustomerOrderDetailResponseModel>.ValidationError("Invalid order identifier.");
+            }
+
+            var order = await _database.TblOrders
+                .AsNoTracking()
+                .FirstOrDefaultAsync(o => o.OrderId == orderId && o.UserId == userId, cancellationToken);
+
+            if (order is null)
+            {
+                return Result<GetCustomerOrderDetailResponseModel>.NotFoundError("Order not found.");
+            }
+
+            var items = await _database.TblOrderItems
+                .AsNoTracking()
+                .Where(i => i.OrderId == order.OrderId)
+                .ToListAsync(cancellationToken);
+
+            var payment = await _database.TblPayments
+                .AsNoTracking()
+                .FirstOrDefaultAsync(p => p.OrderId == order.OrderId, cancellationToken);
+
+            return Result<GetCustomerOrderDetailResponseModel>.Success(
+                new GetCustomerOrderDetailResponseModel
+                {
+                    Order = new CustomerOrderDetailModel
+                    {
+                        OrderId = order.OrderId,
+                        OrderNumber = order.OrderNumber,
+                        CreatedAt = order.CreatedAt,
+                        UpdatedAt = order.UpdatedAt,
+                        OrderStatus = order.OrderStatus,
+                        ShippingRecipientName = order.ShippingRecipientName,
+                        ShippingPhoneNumber = order.ShippingPhoneNumber,
+                        ShippingAddress = order.ShippingAddress,
+                        Notes = order.Notes,
+                        CancelReason = order.CancelReason,
+                        TotalAmount = order.TotalAmount,
+                        Items = items.Select(i => new CustomerOrderItemModel
+                        {
+                            OrderItemId = i.OrderItemId,
+                            VariantId = i.VariantId,
+                            ProductName = i.ProductName,
+                            SizeName = i.SizeName,
+                            ColorName = i.ColorName,
+                            Sku = i.Sku,
+                            UnitPrice = i.UnitPrice,
+                            Quantity = i.Quantity,
+                            Subtotal = i.Subtotal ?? (i.UnitPrice * i.Quantity)
+                        }).ToList(),
+                        Payment = payment is null
+                            ? null
+                            : new CustomerPaymentInfoModel
+                            {
+                                PaymentMethod = payment.PaymentMethod,
+                                Amount = payment.Amount,
+                                PaymentStatus = payment.PaymentStatus,
+                                TransactionReference = payment.TransactionReference,
+                                PaidAt = payment.PaidAt
+                            }
+                    }
+                },
+                "Order details loaded.");
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "[Customer_Domain] GetOrderDetailAsync => Failed loading order {OrderId}", orderId);
+            return Result<GetCustomerOrderDetailResponseModel>.SystemError("Unable to load order details right now.");
+        }
+    }
+
+    private static decimal CalculateShippingFee(decimal subtotal, string? shippingMethod)
+    {
+        if (string.Equals(shippingMethod, "Express", StringComparison.OrdinalIgnoreCase))
+        {
+            return ExpressShippingFee;
+        }
+
+        return subtotal >= FreeShippingThreshold ? 0m : StandardShippingFee;
+    }
+}

@@ -1,0 +1,364 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Customer_Model.Features.Catalog;
+using T_Shirt_Shop_Database.AppDbContextModels;
+using T_Shirt_Shop_Shared;
+
+namespace Customer_Domain.Features.Customer.Catalog;
+
+public interface ICustomerCatalogService
+{
+    Task<Result<GetCustomerProductsResponseModel>> GetProductsAsync(
+        GetCustomerProductsRequestModel request,
+        CancellationToken cancellationToken = default);
+
+    Task<Result<GetCustomerProductDetailResponseModel>> GetProductDetailAsync(
+        int productId,
+        CancellationToken cancellationToken = default);
+}
+
+public sealed class CustomerCatalogService : ICustomerCatalogService
+{
+    private readonly AppDbContext _database;
+    private readonly ILogger<CustomerCatalogService> _logger;
+
+    public CustomerCatalogService(AppDbContext database, ILogger<CustomerCatalogService> logger)
+    {
+        _database = database;
+        _logger = logger;
+    }
+
+    public async Task<Result<GetCustomerProductsResponseModel>> GetProductsAsync(
+        GetCustomerProductsRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            request ??= new GetCustomerProductsRequestModel();
+
+            var pageNo = request.PageNo.NormalizePageNo();
+            var pageSize = request.PageSize.NormalizePageSize();
+
+            var products = await _database.TblProducts
+                .AsNoTracking()
+                .Where(p => p.IsActive && !p.IsDeleted && !p.IsArchived)
+                .OrderByDescending(p => p.CreatedAt)
+                .ToListAsync(cancellationToken);
+
+            var productIds = products.Select(p => p.ProductId).ToList();
+
+            var variants = await _database.TblProductVariants
+                .AsNoTracking()
+                .Where(v => !v.IsDeleted && productIds.Contains(v.ProductId))
+                .ToListAsync(cancellationToken);
+
+            var images = await _database.TblProductImages
+                .AsNoTracking()
+                .Where(i => !i.IsDeleted && productIds.Contains(i.ProductId))
+                .OrderByDescending(i => i.IsPrimary)
+                .ThenBy(i => i.DisplayOrder)
+                .ToListAsync(cancellationToken);
+
+            var colors = await _database.TblColors
+                .AsNoTracking()
+                .Where(c => !c.IsDeleted)
+                .OrderBy(c => c.ColorName)
+                .ToListAsync(cancellationToken);
+
+            var sizes = await _database.TblSizes
+                .AsNoTracking()
+                .Where(s => !s.IsDeleted)
+                .OrderBy(s => s.SizeId)
+                .ToListAsync(cancellationToken);
+
+            var colorLookup = colors.ToDictionary(c => c.ColorId);
+            var sizeLookup = sizes.ToDictionary(s => s.SizeId);
+
+            var summaries = BuildProductSummaries(products, variants, images, colorLookup, sizeLookup);
+
+            IEnumerable<CustomerProductSummaryModel> filtered = summaries;
+
+            if (!string.IsNullOrWhiteSpace(request.Search))
+            {
+                var term = request.Search.Trim();
+                filtered = filtered.Where(p =>
+                    p.ProductName.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || (p.Description != null && p.Description.Contains(term, StringComparison.OrdinalIgnoreCase))
+                    || (p.ProductCode != null && p.ProductCode.Contains(term, StringComparison.OrdinalIgnoreCase)));
+            }
+
+            if (request.ColorId.HasValue && request.ColorId.Value > 0)
+            {
+                filtered = filtered.Where(p => p.Colors.Any(c => c.ColorId == request.ColorId.Value));
+            }
+
+            if (request.SizeId.HasValue && request.SizeId.Value > 0)
+            {
+                filtered = filtered.Where(p => p.Sizes.Any(s => s.SizeId == request.SizeId.Value));
+            }
+
+            if (request.MinPrice.HasValue && request.MinPrice.Value > 0)
+            {
+                filtered = filtered.Where(p => p.MinPrice >= request.MinPrice.Value);
+            }
+
+            if (request.MaxPrice.HasValue && request.MaxPrice.Value > 0)
+            {
+                filtered = filtered.Where(p => p.MinPrice <= request.MaxPrice.Value);
+            }
+
+            filtered = (request.SortBy ?? string.Empty).ToLowerInvariant() switch
+            {
+                "price_asc" => filtered.OrderBy(p => p.MinPrice),
+                "price_desc" => filtered.OrderByDescending(p => p.MinPrice),
+                "name_asc" => filtered.OrderBy(p => p.ProductName),
+                _ => filtered
+            };
+
+            var filteredList = filtered.ToList();
+            var totalCount = filteredList.Count;
+            var paged = filteredList
+                .Skip(pageNo.GetPageOffset(pageSize))
+                .Take(pageSize)
+                .ToList();
+
+            return Result<GetCustomerProductsResponseModel>.Success(
+                new GetCustomerProductsResponseModel
+                {
+                    Products = paged,
+                    AvailableColors = colors.Select(c => new CustomerColorOptionModel
+                    {
+                        ColorId = c.ColorId,
+                        ColorName = c.ColorName,
+                        ColorCode = c.ColorCode
+                    }).ToList(),
+                    AvailableSizes = sizes.Select(s => new CustomerSizeOptionModel
+                    {
+                        SizeId = s.SizeId,
+                        SizeName = s.SizeName
+                    }).ToList(),
+                    TotalCount = totalCount,
+                    PageNo = pageNo,
+                    PageSize = pageSize
+                },
+                "Products loaded.");
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "[Customer_Domain] GetProductsAsync => Failed loading products.");
+            return Result<GetCustomerProductsResponseModel>.SystemError("Unable to load products right now.");
+        }
+    }
+
+    public async Task<Result<GetCustomerProductDetailResponseModel>> GetProductDetailAsync(
+        int productId,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            if (productId <= 0)
+            {
+                return Result<GetCustomerProductDetailResponseModel>.ValidationError("Invalid product identifier.");
+            }
+
+            var product = await _database.TblProducts
+                .AsNoTracking()
+                .FirstOrDefaultAsync(
+                    p => p.ProductId == productId && p.IsActive && !p.IsDeleted && !p.IsArchived,
+                    cancellationToken);
+
+            if (product is null)
+            {
+                return Result<GetCustomerProductDetailResponseModel>.NotFoundError("Product not found.");
+            }
+
+            var variants = await _database.TblProductVariants
+                .AsNoTracking()
+                .Where(v => v.ProductId == productId && !v.IsDeleted)
+                .ToListAsync(cancellationToken);
+
+            var images = await _database.TblProductImages
+                .AsNoTracking()
+                .Where(i => i.ProductId == productId && !i.IsDeleted)
+                .OrderByDescending(i => i.IsPrimary)
+                .ThenBy(i => i.DisplayOrder)
+                .ToListAsync(cancellationToken);
+
+            var colors = await _database.TblColors
+                .AsNoTracking()
+                .Where(c => !c.IsDeleted)
+                .ToListAsync(cancellationToken);
+
+            var sizes = await _database.TblSizes
+                .AsNoTracking()
+                .Where(s => !s.IsDeleted)
+                .ToListAsync(cancellationToken);
+
+            var colorLookup = colors.ToDictionary(c => c.ColorId);
+            var sizeLookup = sizes.ToDictionary(s => s.SizeId);
+
+            var mappedVariants = variants
+                .Where(v => colorLookup.ContainsKey(v.ColorId) && sizeLookup.ContainsKey(v.SizeId))
+                .Select(v => new CustomerProductVariantModel
+                {
+                    VariantId = v.VariantId,
+                    ColorId = v.ColorId,
+                    ColorName = colorLookup[v.ColorId].ColorName,
+                    ColorCode = colorLookup[v.ColorId].ColorCode,
+                    SizeId = v.SizeId,
+                    SizeName = sizeLookup[v.SizeId].SizeName,
+                    Sku = v.Sku,
+                    Price = v.Price > 0 ? v.Price : product.BasePrice,
+                    AvailableStock = Math.Max(0, v.StockQuantity - v.ReservedQuantity)
+                })
+                .ToList();
+
+            var productColors = mappedVariants
+                .GroupBy(v => v.ColorId)
+                .Select(g => new CustomerColorOptionModel
+                {
+                    ColorId = g.Key,
+                    ColorName = g.First().ColorName,
+                    ColorCode = g.First().ColorCode
+                })
+                .ToList();
+
+            var productSizes = mappedVariants
+                .GroupBy(v => v.SizeId)
+                .OrderBy(g => g.Key)
+                .Select(g => new CustomerSizeOptionModel
+                {
+                    SizeId = g.Key,
+                    SizeName = g.First().SizeName
+                })
+                .ToList();
+
+            var relatedEntities = await _database.TblProducts
+                .AsNoTracking()
+                .Where(p => p.ProductId != productId && p.IsActive && !p.IsDeleted && !p.IsArchived)
+                .OrderByDescending(p => p.CreatedAt)
+                .Take(4)
+                .ToListAsync(cancellationToken);
+
+            var relatedIds = relatedEntities.Select(p => p.ProductId).ToList();
+            var relatedVariants = await _database.TblProductVariants
+                .AsNoTracking()
+                .Where(v => !v.IsDeleted && relatedIds.Contains(v.ProductId))
+                .ToListAsync(cancellationToken);
+            var relatedImages = await _database.TblProductImages
+                .AsNoTracking()
+                .Where(i => !i.IsDeleted && relatedIds.Contains(i.ProductId))
+                .OrderByDescending(i => i.IsPrimary)
+                .ThenBy(i => i.DisplayOrder)
+                .ToListAsync(cancellationToken);
+
+            var relatedProducts = BuildProductSummaries(
+                relatedEntities,
+                relatedVariants,
+                relatedImages,
+                colorLookup,
+                sizeLookup);
+
+            return Result<GetCustomerProductDetailResponseModel>.Success(
+                new GetCustomerProductDetailResponseModel
+                {
+                    Product = new CustomerProductDetailModel
+                    {
+                        ProductId = product.ProductId,
+                        ProductName = product.ProductName,
+                        ProductCode = product.ProductCode,
+                        Description = product.Description,
+                        BasePrice = product.BasePrice,
+                        Images = images.Select(i => new CustomerProductImageModel
+                        {
+                            ImageId = i.ImageId,
+                            ImageUrl = i.ImageUrl,
+                            IsPrimary = i.IsPrimary,
+                            DisplayOrder = i.DisplayOrder
+                        }).ToList(),
+                        Variants = mappedVariants,
+                        Colors = productColors,
+                        Sizes = productSizes
+                    },
+                    RelatedProducts = relatedProducts
+                },
+                "Product details loaded.");
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "[Customer_Domain] GetProductDetailAsync => Failed loading product {ProductId}", productId);
+            return Result<GetCustomerProductDetailResponseModel>.SystemError("Unable to load product details right now.");
+        }
+    }
+
+    private static List<CustomerProductSummaryModel> BuildProductSummaries(
+        List<TblProduct> products,
+        List<TblProductVariant> variants,
+        List<TblProductImage> images,
+        Dictionary<int, TblColor> colorLookup,
+        Dictionary<int, TblSize> sizeLookup)
+    {
+        var variantsByProduct = variants.GroupBy(v => v.ProductId).ToDictionary(g => g.Key, g => g.ToList());
+        var imagesByProduct = images.GroupBy(i => i.ProductId).ToDictionary(g => g.Key, g => g.ToList());
+        var newCutoff = DateTime.UtcNow.AddDays(-14);
+
+        var result = new List<CustomerProductSummaryModel>(products.Count);
+
+        foreach (var product in products)
+        {
+            variantsByProduct.TryGetValue(product.ProductId, out var productVariants);
+            productVariants ??= new List<TblProductVariant>();
+
+            imagesByProduct.TryGetValue(product.ProductId, out var productImages);
+            var primaryImage = productImages?.FirstOrDefault()?.ImageUrl;
+
+            var prices = productVariants.Select(v => v.Price > 0 ? v.Price : product.BasePrice).ToList();
+            var minPrice = prices.Count > 0 ? prices.Min() : product.BasePrice;
+            var maxPrice = prices.Count > 0 ? prices.Max() : product.BasePrice;
+            var totalStock = productVariants.Sum(v => Math.Max(0, v.StockQuantity - v.ReservedQuantity));
+
+            var productColors = productVariants
+                .Select(v => v.ColorId)
+                .Distinct()
+                .Where(colorLookup.ContainsKey)
+                .Select(cid => new CustomerColorOptionModel
+                {
+                    ColorId = cid,
+                    ColorName = colorLookup[cid].ColorName,
+                    ColorCode = colorLookup[cid].ColorCode
+                })
+                .ToList();
+
+            var productSizes = productVariants
+                .Select(v => v.SizeId)
+                .Distinct()
+                .OrderBy(sid => sid)
+                .Where(sizeLookup.ContainsKey)
+                .Select(sid => new CustomerSizeOptionModel
+                {
+                    SizeId = sid,
+                    SizeName = sizeLookup[sid].SizeName
+                })
+                .ToList();
+
+            result.Add(new CustomerProductSummaryModel
+            {
+                ProductId = product.ProductId,
+                ProductName = product.ProductName,
+                ProductCode = product.ProductCode,
+                Description = product.Description,
+                BasePrice = product.BasePrice,
+                MinPrice = minPrice,
+                MaxPrice = maxPrice,
+                PrimaryImageUrl = primaryImage,
+                IsNewArrival = product.CreatedAt >= newCutoff,
+                IsInStock = totalStock > 0,
+                TotalAvailableStock = totalStock,
+                Colors = productColors,
+                Sizes = productSizes
+            });
+        }
+
+        return result;
+    }
+}
