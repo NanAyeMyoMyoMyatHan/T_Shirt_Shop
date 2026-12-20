@@ -1,0 +1,17 @@
+<div class="tl-card p-5 text-center my-3">
+    <div class="fs-1 mb-2">@Icon</div>
+    <h2 class="h5 fw-semibold mb-2">@Title</h2>
+    <p class="small mb-4" style="color: var(--tl-text-secondary);">@Message</p>
+    @if (!string.IsNullOrWhiteSpace(ActionText) && !string.IsNullOrWhiteSpace(ActionHref))
+    {
+        <a href="@ActionHref" class="btn tl-btn-primary px-4">@ActionText</a>
+    }
+</div>
+
+@code {
+    [Parameter] public string Icon { get; set; } = "🧸";
+    [Parameter] public string Title { get; set; } = "Nothing here yet";
+    [Parameter] public string Message { get; set; } = string.Empty;
+    [Parameter] public string? ActionText { get; set; }
+    [Parameter] public string? ActionHref { get; set; }
+}

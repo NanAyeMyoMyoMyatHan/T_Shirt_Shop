@@ -1,0 +1,214 @@
+@page "/cart"
+@attribute [Authorize]
+@inject CustomerApiServices ApiServices
+@inject StorefrontStateService StorefrontState
+@inject UiNotificationService Notifications
+
+<PageTitle>Shopping Bag - TeeLove</PageTitle>
+
+<h1 class="h3 fw-semibold mb-4">Your Shopping Bag</h1>
+
+@if (_isLoading)
+{
+    <LoadingIndicator Message="Loading your shopping bag..." />
+}
+else if (_cart.Items.Count == 0)
+{
+    <EmptyState Icon="🛍️"
+                Title="Your bag is feeling light"
+                Message="Explore our soft cotton tees and add your favorites to your bag."
+                ActionText="Shop All T-Shirts"
+                ActionHref="/shop" />
+}
+else
+{
+    <div class="row g-4">
+        <div class="col-12 col-lg-8">
+            <div class="d-flex flex-column gap-3">
+                @foreach (var item in _cart.Items)
+                {
+                    <div class="tl-card p-3">
+                        <div class="d-flex gap-3 align-items-center">
+                            <a href="/product/@item.ProductId" class="flex-shrink-0">
+                                @if (!string.IsNullOrWhiteSpace(item.ImageUrl))
+                                {
+                                    <img src="@ApiServices.ResolveAssetUrl(item.ImageUrl)"
+                                         alt="@item.ProductName"
+                                         class="rounded-3"
+                                         style="width: 88px; height: 105px; object-fit: cover;" />
+                                }
+                                else
+                                {
+                                    <div class="rounded-3 d-flex align-items-center justify-content-center"
+                                         style="width: 88px; height: 105px; background-color: var(--tl-bg-secondary);">
+                                        <span class="fs-2">👕</span>
+                                    </div>
+                                }
+                            </a>
+
+                            <div class="flex-grow-1 min-w-0">
+                                <div class="d-flex justify-content-between align-items-start gap-2">
+                                    <a href="/product/@item.ProductId" class="fw-semibold text-truncate" style="color: var(--tl-text-primary);">
+                                        @item.ProductName
+                                    </a>
+                                    <button type="button"
+                                            class="btn btn-sm border-0 text-danger p-0"
+                                            disabled="@_isUpdating"
+                                            @onclick="() => RemoveItemAsync(item.CartItemId)"
+                                            title="Remove item">
+                                        Remove
+                                    </button>
+                                </div>
+
+                                <div class="small mb-2" style="color: var(--tl-text-secondary);">
+                                    Color: @item.ColorName &middot; Size: @item.SizeName
+                                </div>
+
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                    <div class="d-inline-flex align-items-center border rounded-pill px-2 py-1 bg-white" style="border-color: var(--tl-border) !important;">
+                                        <button type="button"
+                                                class="btn btn-sm border-0 px-2"
+                                                disabled="@(_isUpdating || item.Quantity <= 1)"
+                                                @onclick="() => UpdateQuantityAsync(item, item.Quantity - 1)">-</button>
+                                        <span class="px-2 small fw-semibold">@item.Quantity</span>
+                                        <button type="button"
+                                                class="btn btn-sm border-0 px-2"
+                                                disabled="@(_isUpdating || item.Quantity >= item.AvailableStock)"
+                                                @onclick="() => UpdateQuantityAsync(item, item.Quantity + 1)">+</button>
+                                    </div>
+
+                                    <div class="text-end">
+                                        <div class="fw-semibold" style="color: var(--tl-brown-dark);">
+                                            @item.Subtotal.ToString("N0") MMK
+                                        </div>
+                                        <div class="small" style="color: var(--tl-text-secondary); font-size: 0.75rem;">
+                                            @item.UnitPrice.ToString("N0") MMK each
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div class="col-12 col-lg-4">
+            <div class="tl-card p-4">
+                <h2 class="h5 fw-semibold mb-3">Order Summary</h2>
+
+                <div class="d-flex justify-content-between small mb-2">
+                    <span style="color: var(--tl-text-secondary);">Subtotal (@_cart.TotalItems items)</span>
+                    <span class="fw-medium">@_cart.Subtotal.ToString("N0") MMK</span>
+                </div>
+
+                <div class="d-flex justify-content-between small mb-3">
+                    <span style="color: var(--tl-text-secondary);">Estimated Shipping</span>
+                    <span class="fw-medium">
+                        @if (EstimatedShipping == 0m)
+                        {
+                            <span style="color: var(--tl-success);">Free</span>
+                        }
+                        else
+                        {
+                            <span>@EstimatedShipping.ToString("N0") MMK</span>
+                        }
+                    </span>
+                </div>
+
+                @if (_cart.Subtotal < 50000m)
+                {
+                    <div class="p-2 rounded-3 small mb-3 text-center" style="background-color: var(--tl-bg-primary); color: var(--tl-brown-primary);">
+                        Add @((50000m - _cart.Subtotal).ToString("N0")) MMK more for <strong>Free Shipping</strong> ✨
+                    </div>
+                }
+
+                <hr style="border-color: var(--tl-border);" />
+
+                <div class="d-flex justify-content-between fw-bold fs-5 mb-4" style="color: var(--tl-brown-dark);">
+                    <span>Total</span>
+                    <span>@((_cart.Subtotal + EstimatedShipping).ToString("N0")) MMK</span>
+                </div>
+
+                <a href="/checkout" class="btn tl-btn-primary w-100 mb-2">Proceed to Checkout</a>
+                <a href="/shop" class="btn tl-btn-outline w-100">Continue Shopping</a>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private GetCartResponseModel _cart = new();
+    private bool _isLoading = true;
+    private bool _isUpdating;
+
+    private decimal EstimatedShipping => _cart.Subtotal >= 50000m || _cart.Subtotal == 0m ? 0m : 3000m;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadCartAsync();
+    }
+
+    private async Task LoadCartAsync()
+    {
+        _isLoading = true;
+        var result = await ApiServices.GetCartAsync();
+        if (result.IsSuccess && result.Data is not null)
+        {
+            _cart = result.Data;
+            StorefrontState.SetCartCount(_cart.TotalItems);
+        }
+        _isLoading = false;
+    }
+
+    private async Task UpdateQuantityAsync(CustomerCartItemModel item, int newQty)
+    {
+        if (newQty <= 0 || newQty > item.AvailableStock)
+        {
+            return;
+        }
+
+        _isUpdating = true;
+        try
+        {
+            var result = await ApiServices.UpdateCartItemAsync(new UpdateCartItemRequestModel
+            {
+                CartItemId = item.CartItemId,
+                Quantity = newQty
+            });
+
+            if (!result.IsSuccess)
+            {
+                Notifications.ShowError(result.Message);
+                return;
+            }
+
+            await LoadCartAsync();
+        }
+        finally
+        {
+            _isUpdating = false;
+        }
+    }
+
+    private async Task RemoveItemAsync(int cartItemId)
+    {
+        _isUpdating = true;
+        try
+        {
+            var result = await ApiServices.RemoveCartItemAsync(cartItemId);
+            if (!result.IsSuccess)
+            {
+                Notifications.ShowError(result.Message);
+                return;
+            }
+
+            Notifications.ShowSuccess("Item removed from your bag.");
+            await LoadCartAsync();
+        }
+        finally
+        {
+            _isUpdating = false;
+        }
+    }
+}

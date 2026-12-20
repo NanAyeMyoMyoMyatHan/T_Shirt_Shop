@@ -1,0 +1,312 @@
+@page "/checkout"
+@attribute [Authorize]
+@using System.ComponentModel.DataAnnotations
+@using System.Text.RegularExpressions
+@inject CustomerApiServices ApiServices
+@inject StorefrontStateService StorefrontState
+@inject UiNotificationService Notifications
+@inject NavigationManager Navigation
+
+<PageTitle>Checkout - TeeLove</PageTitle>
+
+<h1 class="h3 fw-semibold mb-4">Checkout</h1>
+
+@if (_isLoading)
+{
+    <LoadingIndicator Message="Preparing your checkout..." />
+}
+else if (_cart.Items.Count == 0)
+{
+    <EmptyState Icon="🛍️"
+                Title="Your bag is empty"
+                Message="Add some cute T-shirts before checking out."
+                ActionText="Shop All Tees"
+                ActionHref="/shop" />
+}
+else
+{
+    <EditForm Model="_formModel" OnValidSubmit="PlaceOrderAsync" FormName="CheckoutForm">
+        <DataAnnotationsValidator />
+
+        <div class="row g-4">
+            <div class="col-12 col-lg-7">
+                @if (!string.IsNullOrWhiteSpace(_errorMessage))
+                {
+                    <div class="tl-alert-danger mb-3">@_errorMessage</div>
+                }
+
+                <!-- Step 1: Delivery Address -->
+                <div class="tl-card p-4 mb-4">
+                    <h2 class="h5 fw-semibold mb-3">1. Delivery Address</h2>
+
+                    @if (_savedAddresses.Count > 0)
+                    {
+                        <div class="mb-3">
+                            <label class="form-label tl-label">Saved Addresses</label>
+                            <div class="d-flex flex-wrap gap-2">
+                                @foreach (var addr in _savedAddresses)
+                                {
+                                    <button type="button"
+                                            class="btn btn-sm @(_selectedAddressId == addr.AddressId ? "tl-btn-primary" : "tl-btn-outline")"
+                                            @onclick="() => ApplySavedAddress(addr)">
+                                        @addr.AddressLabel (@addr.Township)
+                                    </button>
+                                }
+                            </div>
+                        </div>
+                    }
+
+                    <div class="row g-3">
+                        <div class="col-12 col-sm-6">
+                            <label class="form-label tl-label" for="recipientInput">Recipient Name</label>
+                            <InputText id="recipientInput"
+                                       class="form-control tl-input"
+                                       @bind-Value="_formModel.RecipientName"
+                                       @oninput="OnRecipientInput"
+                                       placeholder="Full name (English)" />
+                            <ValidationMessage For="() => _formModel.RecipientName" class="tl-validation" />
+                        </div>
+
+                        <div class="col-12 col-sm-6">
+                            <label class="form-label tl-label" for="phoneInput">Phone Number</label>
+                            <InputText id="phoneInput"
+                                       type="tel"
+                                       inputmode="numeric"
+                                       class="form-control tl-input"
+                                       @bind-Value="_formModel.PhoneNumber"
+                                       @oninput="OnPhoneInput"
+                                       placeholder="09xxxxxxxxx" />
+                            <ValidationMessage For="() => _formModel.PhoneNumber" class="tl-validation" />
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label tl-label" for="addressInput">Full Delivery Address</label>
+                            <InputTextArea id="addressInput"
+                                           rows="2"
+                                           class="form-control tl-input"
+                                           @bind-Value="_formModel.ShippingAddress"
+                                           placeholder="Street, Ward, Township, City" />
+                            <ValidationMessage For="() => _formModel.ShippingAddress" class="tl-validation" />
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label tl-label" for="notesInput">Delivery Instructions (Optional)</label>
+                            <InputText id="notesInput"
+                                       class="form-control tl-input"
+                                       @bind-Value="_formModel.Notes"
+                                       placeholder="Gate code, preferred delivery time, etc." />
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Step 2: Shipping Method -->
+                <div class="tl-card p-4 mb-4">
+                    <h2 class="h5 fw-semibold mb-3">2. Shipping Method</h2>
+                    <div class="d-flex flex-column gap-2">
+                        <label class="p-3 rounded-3 border d-flex justify-content-between align-items-center" style="border-color: var(--tl-border) !important; cursor: pointer;">
+                            <div class="d-flex align-items-center gap-2">
+                                <input type="radio" name="shippingMethod" checked="@(_formModel.ShippingMethod == "Standard")" @onchange='() => _formModel.ShippingMethod = "Standard"' />
+                                <div>
+                                    <div class="fw-medium small">Standard Shipping</div>
+                                    <div class="small" style="color: var(--tl-text-secondary); font-size: 0.78rem;">2–4 business days (Free over 50,000 MMK)</div>
+                                </div>
+                            </div>
+                            <span class="fw-semibold small">@(_cart.Subtotal >= 50000m ? "Free" : "3,000 MMK")</span>
+                        </label>
+
+                        <label class="p-3 rounded-3 border d-flex justify-content-between align-items-center" style="border-color: var(--tl-border) !important; cursor: pointer;">
+                            <div class="d-flex align-items-center gap-2">
+                                <input type="radio" name="shippingMethod" checked="@(_formModel.ShippingMethod == "Express")" @onchange='() => _formModel.ShippingMethod = "Express"' />
+                                <div>
+                                    <div class="fw-medium small">Express Shipping</div>
+                                    <div class="small" style="color: var(--tl-text-secondary); font-size: 0.78rem;">Next-day priority delivery</div>
+                                </div>
+                            </div>
+                            <span class="fw-semibold small">5,500 MMK</span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Step 3: Payment Method -->
+                <div class="tl-card p-4">
+                    <h2 class="h5 fw-semibold mb-3">3. Payment Method</h2>
+                    <div class="row g-2">
+                        @foreach (var method in PaymentMethods)
+                        {
+                            <div class="col-6">
+                                <label class="p-3 rounded-3 border d-flex align-items-center gap-2 h-100" style="border-color: var(--tl-border) !important; cursor: pointer;">
+                                    <input type="radio" name="paymentMethod" checked="@(_formModel.PaymentMethod == method)" @onchange="() => _formModel.PaymentMethod = method" />
+                                    <span class="small fw-medium">@method</span>
+                                </label>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right: Order Summary -->
+            <div class="col-12 col-lg-5">
+                <div class="tl-card p-4">
+                    <h2 class="h5 fw-semibold mb-3">Order Summary</h2>
+
+                    <div class="d-flex flex-column gap-2 mb-3">
+                        @foreach (var item in _cart.Items)
+                        {
+                            <div class="d-flex justify-content-between small">
+                                <span>@item.ProductName (@item.ColorName / @item.SizeName) × @item.Quantity</span>
+                                <span class="fw-medium">@item.Subtotal.ToString("N0") MMK</span>
+                            </div>
+                        }
+                    </div>
+
+                    <hr style="border-color: var(--tl-border);" />
+
+                    <div class="d-flex justify-content-between small mb-2">
+                        <span style="color: var(--tl-text-secondary);">Subtotal</span>
+                        <span>@_cart.Subtotal.ToString("N0") MMK</span>
+                    </div>
+
+                    <div class="d-flex justify-content-between small mb-3">
+                        <span style="color: var(--tl-text-secondary);">Shipping Fee</span>
+                        <span>@(ShippingFee == 0m ? "Free" : $"{ShippingFee:N0} MMK")</span>
+                    </div>
+
+                    <div class="d-flex justify-content-between fw-bold fs-5 mb-4" style="color: var(--tl-brown-dark);">
+                        <span>Total</span>
+                        <span>@((_cart.Subtotal + ShippingFee).ToString("N0")) MMK</span>
+                    </div>
+
+                    <button type="submit" class="btn tl-btn-primary w-100" disabled="@_isSubmitting">
+                        @(_isSubmitting ? "Placing Order..." : "Place Order")
+                    </button>
+                </div>
+            </div>
+        </div>
+    </EditForm>
+}
+
+@code {
+    private static readonly string[] PaymentMethods = { "Cash on Delivery", "KBZPay", "WavePay", "Bank Transfer" };
+    private static readonly Regex DisallowedNameChars = new(@"[^A-Za-z\s.'-]", RegexOptions.Compiled);
+    private static readonly Regex DisallowedPhoneChars = new(@"[^0-9]", RegexOptions.Compiled);
+
+    private readonly CheckoutFormModel _formModel = new();
+    private GetCartResponseModel _cart = new();
+    private List<CustomerAddressModel> _savedAddresses = new();
+    private int? _selectedAddressId;
+    private bool _isLoading = true;
+    private bool _isSubmitting;
+    private string? _errorMessage;
+
+    private decimal ShippingFee =>
+        _formModel.ShippingMethod == "Express"
+            ? 5500m
+            : (_cart.Subtotal >= 50000m ? 0m : 3000m);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var cartTask = ApiServices.GetCartAsync();
+        var addrTask = ApiServices.GetAddressesAsync();
+        var meTask = ApiServices.GetCurrentCustomerAsync();
+
+        await Task.WhenAll(cartTask, addrTask, meTask);
+
+        if (cartTask.Result.IsSuccess && cartTask.Result.Data is not null)
+        {
+            _cart = cartTask.Result.Data;
+            StorefrontState.SetCartCount(_cart.TotalItems);
+        }
+
+        if (addrTask.Result.IsSuccess && addrTask.Result.Data is not null)
+        {
+            _savedAddresses = addrTask.Result.Data.Addresses.ToList();
+            var defaultAddr = _savedAddresses.FirstOrDefault(a => a.IsDefault) ?? _savedAddresses.FirstOrDefault();
+            if (defaultAddr is not null)
+            {
+                ApplySavedAddress(defaultAddr);
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(_formModel.RecipientName)
+            && meTask.Result.IsSuccess
+            && meTask.Result.Data is not null)
+        {
+            _formModel.RecipientName = meTask.Result.Data.Customer.FullName;
+            _formModel.PhoneNumber = meTask.Result.Data.Customer.Phone ?? string.Empty;
+        }
+
+        _isLoading = false;
+    }
+
+    private void ApplySavedAddress(CustomerAddressModel address)
+    {
+        _selectedAddressId = address.AddressId;
+        _formModel.RecipientName = address.RecipientName;
+        _formModel.PhoneNumber = address.PhoneNumber;
+        _formModel.ShippingAddress = $"{address.AddressLine}, {address.Township}, {address.City}";
+    }
+
+    private void OnRecipientInput(ChangeEventArgs args)
+    {
+        _formModel.RecipientName = DisallowedNameChars.Replace(args.Value?.ToString() ?? string.Empty, string.Empty);
+    }
+
+    private void OnPhoneInput(ChangeEventArgs args)
+    {
+        _formModel.PhoneNumber = DisallowedPhoneChars.Replace(args.Value?.ToString() ?? string.Empty, string.Empty);
+    }
+
+    private async Task PlaceOrderAsync()
+    {
+        _errorMessage = null;
+        _isSubmitting = true;
+
+        try
+        {
+            var result = await ApiServices.PlaceOrderAsync(new PlaceOrderRequestModel
+            {
+                AddressId = _selectedAddressId,
+                RecipientName = _formModel.RecipientName.Trim(),
+                PhoneNumber = _formModel.PhoneNumber.Trim(),
+                ShippingAddress = _formModel.ShippingAddress.Trim(),
+                ShippingMethod = _formModel.ShippingMethod,
+                PaymentMethod = _formModel.PaymentMethod,
+                Notes = _formModel.Notes
+            });
+
+            if (!result.IsSuccess || result.Data is null)
+            {
+                _errorMessage = result.Message;
+                return;
+            }
+
+            StorefrontState.SetCartCount(0);
+            Notifications.ShowSuccess($"Order {result.Data.OrderNumber} placed!");
+            Navigation.NavigateTo($"/orders/{result.Data.OrderId}");
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
+    private sealed class CheckoutFormModel
+    {
+        [Required(ErrorMessage = "Recipient name is required.")]
+        [RegularExpression(@"^[A-Za-z\s.'-]+$", ErrorMessage = "Recipient name must contain English letters only.")]
+        public string RecipientName { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Phone number is required.")]
+        [RegularExpression(@"^[0-9]+$", ErrorMessage = "Phone number must contain digits (0-9) only.")]
+        public string PhoneNumber { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Delivery address is required.")]
+        public string ShippingAddress { get; set; } = string.Empty;
+
+        public string ShippingMethod { get; set; } = "Standard";
+
+        public string PaymentMethod { get; set; } = "Cash on Delivery";
+
+        public string? Notes { get; set; }
+    }
+}

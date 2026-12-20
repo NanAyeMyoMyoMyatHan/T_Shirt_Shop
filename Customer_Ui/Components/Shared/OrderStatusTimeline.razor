@@ -1,0 +1,55 @@
+<div class="tl-timeline">
+    @for (var index = 0; index < Steps.Length; index++)
+    {
+        var step = Steps[index];
+        var isCancelled = string.Equals(Status, "Cancelled", StringComparison.OrdinalIgnoreCase);
+        var currentIndex = GetCurrentStepIndex();
+        var isDone = !isCancelled && index < currentIndex;
+        var isCurrent = !isCancelled && index == currentIndex;
+        var cssClass = isDone ? "done" : (isCurrent ? "current" : "");
+
+        <div class="tl-timeline-step @cssClass">
+            <div class="tl-timeline-dot">
+                @if (isDone)
+                {
+                    <span>✓</span>
+                }
+                else
+                {
+                    <span>@(index + 1)</span>
+                }
+            </div>
+            <div class="small fw-medium" style="color: @(isDone || isCurrent ? "var(--tl-brown-dark)" : "var(--tl-text-secondary)"); font-size: 0.78rem;">
+                @step
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private static readonly string[] Steps =
+    {
+        "Order Placed",
+        "Confirmed",
+        "Processing",
+        "Shipped",
+        "Out for Delivery",
+        "Delivered"
+    };
+
+    [Parameter] public string Status { get; set; } = "Pending";
+
+    private int GetCurrentStepIndex()
+    {
+        return (Status ?? string.Empty).Trim().ToLowerInvariant() switch
+        {
+            "pending" => 0,
+            "confirmed" => 1,
+            "processing" => 2,
+            "shipped" => 3,
+            "out for delivery" => 4,
+            "delivered" => 5,
+            _ => 0
+        };
+    }
+}

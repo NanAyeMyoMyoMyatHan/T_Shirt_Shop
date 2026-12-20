@@ -1,0 +1,187 @@
+@page "/login"
+@layout AuthLayout
+@attribute [AllowAnonymous]
+@using System.ComponentModel.DataAnnotations
+@using System.Text.RegularExpressions
+@inject CustomerApiServices ApiServices
+@inject CustomerAuthSessionStore SessionStore
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager Navigation
+
+<PageTitle>Login - TeeLove</PageTitle>
+
+<div class="tl-auth-split">
+    <AuthIllustration Heading="Cute Tees for Every Mood"
+                      Subtitle="Soft. Comfy. You." />
+
+    <div class="tl-auth-form-pane">
+        <div class="mb-4">
+            <h1 class="h3 fw-bold mb-1" style="color: var(--tl-brown-dark);">Welcome Back! 👋</h1>
+            <p class="small mb-0" style="color: var(--tl-text-secondary);">Login to continue to TeeLove.</p>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(_errorMessage))
+        {
+            <div class="tl-alert-danger mb-3" role="alert">
+                @_errorMessage
+            </div>
+        }
+
+        <EditForm Model="_formModel" OnValidSubmit="HandleLoginAsync" FormName="CustomerLoginForm">
+            <DataAnnotationsValidator />
+
+            <div class="mb-3">
+                <label class="form-label tl-label" for="loginIdentifierInput">Email or Phone Number</label>
+                <InputText id="loginIdentifierInput"
+                           class="form-control tl-auth-input"
+                           @bind-Value="_formModel.Identifier"
+                           @oninput="OnIdentifierInput"
+                           placeholder="name@example.com or 09xxxxxxxxx"
+                           autocomplete="username"
+                           disabled="@_isSubmitting" />
+                <ValidationMessage For="() => _formModel.Identifier" class="tl-validation" />
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label tl-label" for="loginPasswordInput">Password</label>
+                <div class="input-group">
+                    <InputText id="loginPasswordInput"
+                               type="@(_showPassword ? "text" : "password")"
+                               class="form-control tl-auth-input"
+                               @bind-Value="_formModel.Password"
+                               @oninput="OnPasswordInput"
+                               placeholder="Enter your password"
+                               autocomplete="current-password"
+                               disabled="@_isSubmitting" />
+                    <button type="button"
+                            class="btn tl-btn-outline"
+                            style="border-top-left-radius: 0; border-bottom-left-radius: 0; border-top-right-radius: 0.9rem; border-bottom-right-radius: 0.9rem;"
+                            @onclick="TogglePasswordVisibility"
+                            disabled="@_isSubmitting">
+                        @(_showPassword ? "Hide" : "Show")
+                    </button>
+                </div>
+                <ValidationMessage For="() => _formModel.Password" class="tl-validation" />
+            </div>
+
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <label class="d-flex align-items-center gap-2 small mb-0" style="color: var(--tl-text-secondary); cursor: pointer;">
+                    <InputCheckbox @bind-Value="_formModel.RememberMe" class="form-check-input mt-0" disabled="@_isSubmitting" />
+                    <span>Remember Me</span>
+                </label>
+
+                <a href="/forgot-password" class="small fw-medium" style="color: var(--tl-brown-primary);">
+                    Forgot Password?
+                </a>
+            </div>
+
+            <button type="submit"
+                    class="btn tl-btn-primary w-100 py-2"
+                    disabled="@_isSubmitting">
+                @if (_isSubmitting)
+                {
+                    <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                    <span>Logging in...</span>
+                }
+                else
+                {
+                    <span>Login</span>
+                }
+            </button>
+        </EditForm>
+
+        <div class="text-center mt-4 pt-3 border-top small" style="border-color: var(--tl-border) !important; color: var(--tl-text-secondary);">
+            Don't have an account? <a href="/register" class="fw-semibold">Sign Up</a>
+        </div>
+    </div>
+</div>
+
+@code {
+    private static readonly Regex DisallowedIdentifierChars = new(@"[^A-Za-z0-9._@-]", RegexOptions.Compiled);
+    private static readonly Regex DisallowedPasswordChars = new(@"[^\x21-\x7E]", RegexOptions.Compiled);
+
+    private readonly LoginFormModel _formModel = new();
+    private bool _showPassword;
+    private bool _isSubmitting;
+    private string? _errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        if (authState.User.Identity?.IsAuthenticated == true)
+        {
+            Navigation.NavigateTo("/", replace: true);
+        }
+    }
+
+    private void OnIdentifierInput(ChangeEventArgs args)
+    {
+        _formModel.Identifier = DisallowedIdentifierChars.Replace(args.Value?.ToString() ?? string.Empty, string.Empty);
+    }
+
+    private void OnPasswordInput(ChangeEventArgs args)
+    {
+        _formModel.Password = DisallowedPasswordChars.Replace(args.Value?.ToString() ?? string.Empty, string.Empty);
+    }
+
+    private void TogglePasswordVisibility() => _showPassword = !_showPassword;
+
+    private async Task HandleLoginAsync()
+    {
+        if (_isSubmitting)
+        {
+            return;
+        }
+
+        _errorMessage = null;
+        _isSubmitting = true;
+
+        try
+        {
+            var request = new CustomerLoginRequestModel
+            {
+                UsernameOrEmail = _formModel.Identifier.Trim(),
+                Password = _formModel.Password
+            };
+
+            var result = await ApiServices.LoginAsync(request);
+            if (!result.IsSuccess || result.Data is null)
+            {
+                _errorMessage = string.IsNullOrWhiteSpace(result.Message)
+                    ? "Invalid email/phone or password."
+                    : result.Message;
+                return;
+            }
+
+            var handoffKey = SessionStore.CreatePendingHandoff(
+                result.Data.AccessToken,
+                result.Data.ExpiresAt,
+                result.Data.Customer);
+
+            Navigation.NavigateTo(
+                $"/bff/complete-login?key={Uri.EscapeDataString(handoffKey)}&rememberMe={_formModel.RememberMe.ToString().ToLowerInvariant()}",
+                forceLoad: true);
+        }
+        catch
+        {
+            _errorMessage = "An unexpected error occurred while logging in. Please try again.";
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
+    private sealed class LoginFormModel
+    {
+        [Required(ErrorMessage = "Email or phone number is required.")]
+        [RegularExpression(@"^[A-Za-z0-9._@-]+$", ErrorMessage = "Use English letters, numbers, or . _ @ - without spaces.")]
+        public string Identifier { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Password is required.")]
+        [RegularExpression(@"^[\x21-\x7E]+$", ErrorMessage = "Password must contain English letters, numbers, or symbols without spaces.")]
+        public string Password { get; set; } = string.Empty;
+
+        public bool RememberMe { get; set; }
+    }
+}

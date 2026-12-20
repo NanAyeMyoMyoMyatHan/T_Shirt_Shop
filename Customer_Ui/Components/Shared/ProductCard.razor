@@ -1,0 +1,93 @@
+@inject CustomerApiServices ApiServices
+@inject StorefrontStateService StorefrontState
+@inject UiNotificationService Notifications
+@inject IJSRuntime JS
+
+<div class="tl-product-card">
+    <div class="tl-product-img-wrap">
+        <a href="/product/@Product.ProductId" class="d-block w-100 h-100">
+            @if (!string.IsNullOrWhiteSpace(Product.PrimaryImageUrl))
+            {
+                <img src="@ApiServices.ResolveAssetUrl(Product.PrimaryImageUrl)"
+                     alt="@Product.ProductName"
+                     class="tl-product-img"
+                     loading="lazy" />
+            }
+            else
+            {
+                <div class="w-100 h-100 d-flex flex-column align-items-center justify-content-center" style="color: var(--tl-text-secondary);">
+                    <span class="fs-1">👕</span>
+                    <span class="small mt-1">TeeLove</span>
+                </div>
+            }
+        </a>
+
+        @if (!Product.IsInStock)
+        {
+            <span class="tl-product-badge">Sold Out</span>
+        }
+        else if (Product.IsNewArrival)
+        {
+            <span class="tl-product-badge new">New</span>
+        }
+
+        <button type="button"
+                class="tl-wishlist-btn @(StorefrontState.IsWishlisted(Product.ProductId) ? "active" : "")"
+                @onclick="ToggleWishlistAsync"
+                title="Save to Favorites"
+                aria-label="Save to Favorites">
+            @(StorefrontState.IsWishlisted(Product.ProductId) ? "♥" : "♡")
+        </button>
+    </div>
+
+    <div class="p-3 d-flex flex-column flex-grow-1">
+        <a href="/product/@Product.ProductId" class="fw-semibold mb-1 text-truncate" style="color: var(--tl-text-primary); font-size: 0.95rem;">
+            @Product.ProductName
+        </a>
+
+        <div class="d-flex align-items-center gap-1 mb-2" style="min-height: 16px;">
+            @foreach (var color in Product.Colors.Take(5))
+            {
+                <span class="tl-color-dot"
+                      style="background-color: @(string.IsNullOrWhiteSpace(color.ColorCode) ? "#EAD8C5" : color.ColorCode);"
+                      title="@color.ColorName"></span>
+            }
+            @if (Product.Colors.Count > 5)
+            {
+                <span class="small" style="color: var(--tl-text-secondary); font-size: 0.72rem;">+@(Product.Colors.Count - 5)</span>
+            }
+        </div>
+
+        <div class="mt-auto d-flex align-items-center justify-content-between gap-2 pt-1">
+            <span class="fw-semibold" style="color: var(--tl-brown-dark); font-size: 0.95rem;">
+                @Product.MinPrice.ToString("N0") MMK
+            </span>
+
+            @if (OnQuickView.HasDelegate)
+            {
+                <button type="button"
+                        class="btn btn-sm tl-btn-outline py-1 px-2"
+                        style="font-size: 0.74rem;"
+                        @onclick="() => OnQuickView.InvokeAsync(Product)">
+                    Quick View
+                </button>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public CustomerProductSummaryModel Product { get; set; } = new();
+
+    [Parameter]
+    public EventCallback<CustomerProductSummaryModel> OnQuickView { get; set; }
+
+    private async Task ToggleWishlistAsync()
+    {
+        var added = await StorefrontState.ToggleWishlistAsync(Product.ProductId, JS);
+        Notifications.ShowSuccess(added
+            ? $"Saved {Product.ProductName} to Favorites."
+            : $"Removed {Product.ProductName} from Favorites.");
+    }
+}

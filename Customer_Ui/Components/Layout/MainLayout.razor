@@ -1,23 +1,21 @@
 @inherits LayoutComponentBase
 
-<div class="page">
-    <div class="sidebar">
-        <NavMenu />
-    </div>
+<div class="d-flex flex-column min-vh-100">
+    <CustomerHeader />
 
-    <main>
-        <div class="top-row px-4">
-            <span class="everyday-brand-mark small">EVERYDAY</span>
-        </div>
-
-        <article class="content px-4 pb-5">
+    <main class="flex-grow-1 py-4">
+        <div class="tl-container">
             @Body
-        </article>
+        </div>
     </main>
+
+    <CustomerFooter />
 </div>
 
+<AppNotificationHost />
+
 <div id="blazor-error-ui">
-    An unhandled error has occurred.
+    An unexpected error occurred.
     <a href="" class="reload">Reload</a>
     <a class="dismiss">×</a>
 </div>

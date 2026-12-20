@@ -1,0 +1,247 @@
+@page "/shop"
+@inject CustomerApiServices ApiServices
+
+<PageTitle>All T-Shirts - TeeLove</PageTitle>
+
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+    <div>
+        <h1 class="h3 fw-semibold mb-1">All T-Shirts</h1>
+        <p class="small mb-0" style="color: var(--tl-text-secondary);">
+            Showing @_products.Count of @_totalCount cute styles
+        </p>
+    </div>
+
+    <div class="d-flex align-items-center gap-2">
+        <label class="small text-nowrap" style="color: var(--tl-text-secondary);" for="sortSelect">Sort by:</label>
+        <select id="sortSelect" class="form-select tl-select" style="min-width: 170px;" @bind="_sortBy" @bind:after="ApplyFiltersAsync">
+            <option value="">Newest Drops</option>
+            <option value="price_asc">Price: Low to High</option>
+            <option value="price_desc">Price: High to Low</option>
+            <option value="name_asc">Name: A to Z</option>
+        </select>
+    </div>
+</div>
+
+<!-- Filters Bar -->
+<div class="tl-card p-3 p-md-4 mb-4">
+    <div class="row g-3 align-items-end">
+        <div class="col-12 col-md-4">
+            <label class="form-label tl-label" for="shopSearchInput">Search</label>
+            <input id="shopSearchInput"
+                   type="search"
+                   class="form-control tl-input"
+                   placeholder="Search by name or style..."
+                   @bind="_search" />
+        </div>
+
+        <div class="col-6 col-md-2">
+            <label class="form-label tl-label" for="colorFilter">Color</label>
+            <select id="colorFilter" class="form-select tl-select" @bind="_selectedColorId">
+                <option value="">All Colors</option>
+                @foreach (var color in _availableColors)
+                {
+                    <option value="@color.ColorId">@color.ColorName</option>
+                }
+            </select>
+        </div>
+
+        <div class="col-6 col-md-2">
+            <label class="form-label tl-label" for="sizeFilter">Size</label>
+            <select id="sizeFilter" class="form-select tl-select" @bind="_selectedSizeId">
+                <option value="">All Sizes</option>
+                @foreach (var size in _availableSizes)
+                {
+                    <option value="@size.SizeId">@size.SizeName</option>
+                }
+            </select>
+        </div>
+
+        <div class="col-6 col-md-2">
+            <label class="form-label tl-label" for="maxPriceInput">Max Price (MMK)</label>
+            <input id="maxPriceInput"
+                   type="number"
+                   min="0"
+                   step="1000"
+                   class="form-control tl-input"
+                   placeholder="Any"
+                   @bind="_maxPrice" />
+        </div>
+
+        <div class="col-6 col-md-2 d-flex gap-2">
+            <button type="button" class="btn tl-btn-primary w-100" @onclick="ApplyFiltersAsync">Apply</button>
+            <button type="button" class="btn tl-btn-outline" @onclick="ResetFiltersAsync" title="Reset">Reset</button>
+        </div>
+    </div>
+</div>
+
+@if (_isLoading)
+{
+    <LoadingIndicator Message="Finding your perfect tees..." />
+}
+else if (_products.Count == 0)
+{
+    <EmptyState Icon="👕"
+                Title="No matching T-shirts found"
+                Message="Try clearing some filters or searching for another style."
+                ActionText="Show All Tees"
+                ActionHref="/shop" />
+}
+else
+{
+    <div class="tl-product-grid mb-4">
+        @foreach (var product in _products)
+        {
+            <ProductCard Product="product" OnQuickView="OpenQuickView" />
+        }
+    </div>
+
+    <PaginationBar PageNo="_pageNo"
+                   PageSize="_pageSize"
+                   TotalCount="_totalCount"
+                   OnPageChanged="HandlePageChangedAsync"
+                   OnPageSizeChanged="HandlePageSizeChangedAsync" />
+}
+
+@if (_quickViewProduct is not null)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(63, 48, 40, 0.45);" role="dialog">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+            <div class="modal-content rounded-4 border-0 overflow-hidden">
+                <div class="modal-body p-4">
+                    <div class="d-flex justify-content-between align-items-start mb-3">
+                        <h2 class="h5 fw-semibold mb-0">@_quickViewProduct.ProductName</h2>
+                        <button type="button" class="btn-close" @onclick="CloseQuickView" aria-label="Close"></button>
+                    </div>
+                    <div class="row g-4 align-items-center">
+                        <div class="col-12 col-md-5">
+                            @if (!string.IsNullOrWhiteSpace(_quickViewProduct.PrimaryImageUrl))
+                            {
+                                <img src="@ApiServices.ResolveAssetUrl(_quickViewProduct.PrimaryImageUrl)"
+                                     alt="@_quickViewProduct.ProductName"
+                                     class="img-fluid rounded-4 w-100"
+                                     style="aspect-ratio: 4/5; object-fit: cover;" />
+                            }
+                            else
+                            {
+                                <div class="rounded-4 d-flex align-items-center justify-content-center py-5" style="background-color: var(--tl-bg-secondary); min-height: 240px;">
+                                    <span class="display-4">👕</span>
+                                </div>
+                            }
+                        </div>
+                        <div class="col-12 col-md-7">
+                            <div class="fs-4 fw-bold mb-2" style="color: var(--tl-brown-primary);">
+                                @_quickViewProduct.MinPrice.ToString("N0") MMK
+                            </div>
+                            <p class="small mb-3" style="color: var(--tl-text-secondary);">
+                                @(string.IsNullOrWhiteSpace(_quickViewProduct.Description) ? "Soft, breathable everyday TeeLove fit." : _quickViewProduct.Description)
+                            </p>
+                            <div class="mb-3 small">
+                                <strong>Available Colors:</strong> @string.Join(", ", _quickViewProduct.Colors.Select(c => c.ColorName))
+                            </div>
+                            <div class="mb-4 small">
+                                <strong>Available Sizes:</strong> @string.Join(", ", _quickViewProduct.Sizes.Select(s => s.SizeName))
+                            </div>
+                            <a href="/product/@_quickViewProduct.ProductId" class="btn tl-btn-primary w-100">
+                                Choose Color &amp; Size
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "search")]
+    public string? SearchQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "sort")]
+    public string? SortQuery { get; set; }
+
+    private List<CustomerProductSummaryModel> _products = new();
+    private List<CustomerColorOptionModel> _availableColors = new();
+    private List<CustomerSizeOptionModel> _availableSizes = new();
+    private CustomerProductSummaryModel? _quickViewProduct;
+
+    private string? _search;
+    private int? _selectedColorId;
+    private int? _selectedSizeId;
+    private decimal? _maxPrice;
+    private string _sortBy = string.Empty;
+    private int _pageNo = DevCode.DefaultPageNo;
+    private int _pageSize = 20;
+    private int _totalCount;
+    private bool _isLoading = true;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _search = SearchQuery;
+        if (!string.IsNullOrWhiteSpace(SortQuery))
+        {
+            _sortBy = SortQuery;
+        }
+
+        await LoadProductsAsync();
+    }
+
+    private async Task LoadProductsAsync()
+    {
+        _isLoading = true;
+
+        var result = await ApiServices.GetProductsAsync(new GetCustomerProductsRequestModel
+        {
+            Search = _search,
+            ColorId = _selectedColorId,
+            SizeId = _selectedSizeId,
+            MaxPrice = _maxPrice,
+            SortBy = _sortBy,
+            PageNo = _pageNo,
+            PageSize = _pageSize
+        });
+
+        if (result.IsSuccess && result.Data is not null)
+        {
+            _products = result.Data.Products.ToList();
+            _availableColors = result.Data.AvailableColors.ToList();
+            _availableSizes = result.Data.AvailableSizes.ToList();
+            _totalCount = result.Data.TotalCount;
+        }
+
+        _isLoading = false;
+    }
+
+    private async Task ApplyFiltersAsync()
+    {
+        _pageNo = DevCode.DefaultPageNo;
+        await LoadProductsAsync();
+    }
+
+    private async Task ResetFiltersAsync()
+    {
+        _search = null;
+        _selectedColorId = null;
+        _selectedSizeId = null;
+        _maxPrice = null;
+        _sortBy = string.Empty;
+        _pageNo = DevCode.DefaultPageNo;
+        await LoadProductsAsync();
+    }
+
+    private async Task HandlePageChangedAsync(int newPage)
+    {
+        _pageNo = newPage;
+        await LoadProductsAsync();
+    }
+
+    private async Task HandlePageSizeChangedAsync(int newSize)
+    {
+        _pageSize = newSize;
+        _pageNo = DevCode.DefaultPageNo;
+        await LoadProductsAsync();
+    }
+
+    private void OpenQuickView(CustomerProductSummaryModel product) => _quickViewProduct = product;
+
+    private void CloseQuickView() => _quickViewProduct = null;
+}

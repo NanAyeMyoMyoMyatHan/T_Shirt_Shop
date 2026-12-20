@@ -1,0 +1,404 @@
+@page "/profile"
+@attribute [Authorize]
+@using System.ComponentModel.DataAnnotations
+@using System.Text.RegularExpressions
+@inject CustomerApiServices ApiServices
+@inject UiNotificationService Notifications
+
+<PageTitle>My Profile - TeeLove</PageTitle>
+
+<div class="row g-4">
+    <div class="col-12 col-lg-3">
+        <CustomerSidebar />
+    </div>
+
+    <div class="col-12 col-lg-9">
+        @if (_isLoading)
+        {
+            <LoadingIndicator Message="Loading your TeeLove profile..." />
+        }
+        else
+        {
+            <!-- Loyalty Points -->
+            <div class="mb-4">
+                <LoyaltyPointCard Loyalty="_loyalty" />
+            </div>
+
+            <!-- Profile Details -->
+            <div class="tl-card p-4 mb-4">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h1 class="h5 fw-semibold mb-0">Profile Information</h1>
+                </div>
+
+                <EditForm Model="_profileForm" OnValidSubmit="SaveProfileAsync" FormName="CustomerProfileForm">
+                    <DataAnnotationsValidator />
+
+                    <div class="row g-3">
+                        <div class="col-12 col-md-4">
+                            <label class="form-label tl-label">Username</label>
+                            <input class="form-control tl-input" value="@_username" disabled />
+                        </div>
+
+                        <div class="col-12 col-md-4">
+                            <label class="form-label tl-label" for="profileFullName">Full Name</label>
+                            <InputText id="profileFullName"
+                                       class="form-control tl-input"
+                                       @bind-Value="_profileForm.FullName"
+                                       @oninput="OnFullNameInput" />
+                            <ValidationMessage For="() => _profileForm.FullName" class="tl-validation" />
+                        </div>
+
+                        <div class="col-12 col-md-4">
+                            <label class="form-label tl-label" for="profilePhone">Phone Number</label>
+                            <InputText id="profilePhone"
+                                       type="tel"
+                                       inputmode="numeric"
+                                       class="form-control tl-input"
+                                       @bind-Value="_profileForm.Phone"
+                                       @oninput="OnPhoneInput" />
+                            <ValidationMessage For="() => _profileForm.Phone" class="tl-validation" />
+                        </div>
+
+                        <div class="col-12 col-md-6">
+                            <label class="form-label tl-label" for="profileEmail">Email Address</label>
+                            <InputText id="profileEmail"
+                                       type="email"
+                                       class="form-control tl-input"
+                                       @bind-Value="_profileForm.Email"
+                                       @oninput="OnEmailInput" />
+                            <ValidationMessage For="() => _profileForm.Email" class="tl-validation" />
+                        </div>
+
+                        <div class="col-12 col-md-6 d-flex align-items-end">
+                            <button type="submit" class="btn tl-btn-primary" disabled="@_savingProfile">
+                                @(_savingProfile ? "Saving..." : "Save Profile")
+                            </button>
+                        </div>
+                    </div>
+                </EditForm>
+            </div>
+
+            <!-- Saved Addresses -->
+            <div class="tl-card p-4 mb-4">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h2 class="h5 fw-semibold mb-0">My Addresses</h2>
+                    <button type="button" class="btn btn-sm tl-btn-outline" @onclick="() => _showAddressForm = !_showAddressForm">
+                        @(_showAddressForm ? "Cancel" : "+ Add Address")
+                    </button>
+                </div>
+
+                @if (_showAddressForm)
+                {
+                    <EditForm Model="_addressForm" OnValidSubmit="SaveAddressAsync" FormName="CustomerAddressForm" class="p-3 rounded-3 mb-3" style="background-color: var(--tl-bg-primary);">
+                        <DataAnnotationsValidator />
+                        <div class="row g-2">
+                            <div class="col-12 col-sm-4">
+                                <label class="form-label tl-label">Label</label>
+                                <InputText class="form-control tl-input" @bind-Value="_addressForm.AddressLabel" placeholder="Home / Office" />
+                            </div>
+                            <div class="col-12 col-sm-4">
+                                <label class="form-label tl-label">Recipient Name</label>
+                                <InputText class="form-control tl-input" @bind-Value="_addressForm.RecipientName" @oninput="OnAddressRecipientInput" />
+                                <ValidationMessage For="() => _addressForm.RecipientName" class="tl-validation" />
+                            </div>
+                            <div class="col-12 col-sm-4">
+                                <label class="form-label tl-label">Phone Number</label>
+                                <InputText class="form-control tl-input" @bind-Value="_addressForm.PhoneNumber" @oninput="OnAddressPhoneInput" />
+                                <ValidationMessage For="() => _addressForm.PhoneNumber" class="tl-validation" />
+                            </div>
+                            <div class="col-12 col-sm-6">
+                                <label class="form-label tl-label">Address Line</label>
+                                <InputText class="form-control tl-input" @bind-Value="_addressForm.AddressLine" />
+                                <ValidationMessage For="() => _addressForm.AddressLine" class="tl-validation" />
+                            </div>
+                            <div class="col-6 col-sm-3">
+                                <label class="form-label tl-label">Township</label>
+                                <InputText class="form-control tl-input" @bind-Value="_addressForm.Township" />
+                                <ValidationMessage For="() => _addressForm.Township" class="tl-validation" />
+                            </div>
+                            <div class="col-6 col-sm-3">
+                                <label class="form-label tl-label">City</label>
+                                <InputText class="form-control tl-input" @bind-Value="_addressForm.City" />
+                                <ValidationMessage For="() => _addressForm.City" class="tl-validation" />
+                            </div>
+                            <div class="col-12 d-flex justify-content-between align-items-center mt-2">
+                                <label class="small d-flex align-items-center gap-2">
+                                    <InputCheckbox @bind-Value="_addressForm.IsDefault" />
+                                    Set as default address
+                                </label>
+                                <button type="submit" class="btn btn-sm tl-btn-primary">Save Address</button>
+                            </div>
+                        </div>
+                    </EditForm>
+                }
+
+                @if (_addresses.Count == 0)
+                {
+                    <p class="small mb-0" style="color: var(--tl-text-secondary);">No saved addresses yet.</p>
+                }
+                else
+                {
+                    <div class="row g-3">
+                        @foreach (var addr in _addresses)
+                        {
+                            <div class="col-12 col-md-6">
+                                <div class="p-3 rounded-3 border h-100" style="border-color: var(--tl-border) !important;">
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <span class="fw-semibold small">@addr.AddressLabel @(addr.IsDefault ? "★" : "")</span>
+                                        <button type="button" class="btn btn-sm text-danger p-0 border-0" @onclick="() => DeleteAddressAsync(addr.AddressId)">Remove</button>
+                                    </div>
+                                    <div class="small">@addr.RecipientName &middot; @addr.PhoneNumber</div>
+                                    <div class="small" style="color: var(--tl-text-secondary);">@addr.AddressLine, @addr.Township, @addr.City</div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+
+            <!-- Security / Change Password -->
+            <div class="tl-card p-4">
+                <h2 class="h5 fw-semibold mb-3">Account Settings</h2>
+                <EditForm Model="_passwordForm" OnValidSubmit="ChangePasswordAsync" FormName="CustomerPasswordForm">
+                    <DataAnnotationsValidator />
+                    <div class="row g-3">
+                        <div class="col-12 col-md-4">
+                            <label class="form-label tl-label">Current Password</label>
+                            <InputText type="password" class="form-control tl-input" @bind-Value="_passwordForm.CurrentPassword" />
+                            <ValidationMessage For="() => _passwordForm.CurrentPassword" class="tl-validation" />
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <label class="form-label tl-label">New Password</label>
+                            <InputText type="password" class="form-control tl-input" @bind-Value="_passwordForm.NewPassword" />
+                            <ValidationMessage For="() => _passwordForm.NewPassword" class="tl-validation" />
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <label class="form-label tl-label">Confirm New Password</label>
+                            <InputText type="password" class="form-control tl-input" @bind-Value="_passwordForm.ConfirmNewPassword" />
+                            <ValidationMessage For="() => _passwordForm.ConfirmNewPassword" class="tl-validation" />
+                        </div>
+                        <div class="col-12">
+                            <button type="submit" class="btn tl-btn-secondary" disabled="@_savingPassword">
+                                @(_savingPassword ? "Updating..." : "Update Password")
+                            </button>
+                        </div>
+                    </div>
+                </EditForm>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private static readonly Regex DisallowedFullNameChars = new(@"[^A-Za-z\s.'-]", RegexOptions.Compiled);
+    private static readonly Regex DisallowedEmailChars = new(@"[^A-Za-z0-9._@-]", RegexOptions.Compiled);
+    private static readonly Regex DisallowedPhoneChars = new(@"[^0-9]", RegexOptions.Compiled);
+
+    private readonly ProfileFormModel _profileForm = new();
+    private readonly AddressFormModel _addressForm = new();
+    private readonly PasswordFormModel _passwordForm = new();
+
+    private string _username = string.Empty;
+    private GetCustomerLoyaltyResponseModel _loyalty = new();
+    private List<CustomerAddressModel> _addresses = new();
+    private bool _isLoading = true;
+    private bool _savingProfile;
+    private bool _savingPassword;
+    private bool _showAddressForm;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var meTask = ApiServices.GetCurrentCustomerAsync();
+        var loyaltyTask = ApiServices.GetLoyaltyAsync();
+        var addrTask = ApiServices.GetAddressesAsync();
+
+        await Task.WhenAll(meTask, loyaltyTask, addrTask);
+
+        if (meTask.Result.IsSuccess && meTask.Result.Data is not null)
+        {
+            var c = meTask.Result.Data.Customer;
+            _username = c.Username;
+            _profileForm.FullName = c.FullName;
+            _profileForm.Email = c.Email;
+            _profileForm.Phone = c.Phone ?? string.Empty;
+        }
+
+        if (loyaltyTask.Result.IsSuccess && loyaltyTask.Result.Data is not null)
+        {
+            _loyalty = loyaltyTask.Result.Data;
+        }
+
+        if (addrTask.Result.IsSuccess && addrTask.Result.Data is not null)
+        {
+            _addresses = addrTask.Result.Data.Addresses.ToList();
+        }
+
+        _isLoading = false;
+    }
+
+    private void OnFullNameInput(ChangeEventArgs args) =>
+        _profileForm.FullName = DisallowedFullNameChars.Replace(args.Value?.ToString() ?? string.Empty, string.Empty);
+
+    private void OnEmailInput(ChangeEventArgs args) =>
+        _profileForm.Email = DisallowedEmailChars.Replace(args.Value?.ToString() ?? string.Empty, string.Empty);
+
+    private void OnPhoneInput(ChangeEventArgs args) =>
+        _profileForm.Phone = DisallowedPhoneChars.Replace(args.Value?.ToString() ?? string.Empty, string.Empty);
+
+    private void OnAddressRecipientInput(ChangeEventArgs args) =>
+        _addressForm.RecipientName = DisallowedFullNameChars.Replace(args.Value?.ToString() ?? string.Empty, string.Empty);
+
+    private void OnAddressPhoneInput(ChangeEventArgs args) =>
+        _addressForm.PhoneNumber = DisallowedPhoneChars.Replace(args.Value?.ToString() ?? string.Empty, string.Empty);
+
+    private async Task SaveProfileAsync()
+    {
+        _savingProfile = true;
+        try
+        {
+            var result = await ApiServices.UpdateProfileAsync(new UpdateCustomerProfileRequestModel
+            {
+                FullName = _profileForm.FullName.Trim(),
+                Email = _profileForm.Email.Trim(),
+                Phone = string.IsNullOrWhiteSpace(_profileForm.Phone) ? null : _profileForm.Phone.Trim()
+            });
+
+            if (result.IsSuccess)
+            {
+                Notifications.ShowSuccess(result.Message);
+            }
+            else
+            {
+                Notifications.ShowError(result.Message);
+            }
+        }
+        finally
+        {
+            _savingProfile = false;
+        }
+    }
+
+    private async Task SaveAddressAsync()
+    {
+        var result = await ApiServices.SaveAddressAsync(new SaveCustomerAddressRequestModel
+        {
+            AddressLabel = _addressForm.AddressLabel,
+            RecipientName = _addressForm.RecipientName,
+            PhoneNumber = _addressForm.PhoneNumber,
+            AddressLine = _addressForm.AddressLine,
+            Township = _addressForm.Township,
+            City = _addressForm.City,
+            StateOrRegion = _addressForm.City,
+            IsDefault = _addressForm.IsDefault
+        });
+
+        if (!result.IsSuccess)
+        {
+            Notifications.ShowError(result.Message);
+            return;
+        }
+
+        Notifications.ShowSuccess("Address saved.");
+        _showAddressForm = false;
+        var reload = await ApiServices.GetAddressesAsync();
+        if (reload.IsSuccess && reload.Data is not null)
+        {
+            _addresses = reload.Data.Addresses.ToList();
+        }
+    }
+
+    private async Task DeleteAddressAsync(int addressId)
+    {
+        var result = await ApiServices.DeleteAddressAsync(addressId);
+        if (!result.IsSuccess)
+        {
+            Notifications.ShowError(result.Message);
+            return;
+        }
+
+        _addresses.RemoveAll(a => a.AddressId == addressId);
+        Notifications.ShowSuccess("Address removed.");
+    }
+
+    private async Task ChangePasswordAsync()
+    {
+        _savingPassword = true;
+        try
+        {
+            var result = await ApiServices.ChangePasswordAsync(new ChangeCustomerPasswordRequestModel
+            {
+                CurrentPassword = _passwordForm.CurrentPassword,
+                NewPassword = _passwordForm.NewPassword,
+                ConfirmNewPassword = _passwordForm.ConfirmNewPassword
+            });
+
+            if (result.IsSuccess)
+            {
+                Notifications.ShowSuccess(result.Message);
+                _passwordForm.CurrentPassword = string.Empty;
+                _passwordForm.NewPassword = string.Empty;
+                _passwordForm.ConfirmNewPassword = string.Empty;
+            }
+            else
+            {
+                Notifications.ShowError(result.Message);
+            }
+        }
+        finally
+        {
+            _savingPassword = false;
+        }
+    }
+
+    private sealed class ProfileFormModel
+    {
+        [Required(ErrorMessage = "Full name is required.")]
+        [RegularExpression(@"^[A-Za-z\s.'-]+$", ErrorMessage = "Full name must contain English letters only.")]
+        public string FullName { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Email address is required.")]
+        [EmailAddress(ErrorMessage = "Please enter a valid email address.")]
+        public string Email { get; set; } = string.Empty;
+
+        [RegularExpression(@"^[0-9]*$", ErrorMessage = "Phone number must contain digits (0-9) only.")]
+        public string Phone { get; set; } = string.Empty;
+    }
+
+    private sealed class AddressFormModel
+    {
+        public string AddressLabel { get; set; } = "Home";
+
+        [Required(ErrorMessage = "Recipient name is required.")]
+        [RegularExpression(@"^[A-Za-z\s.'-]+$", ErrorMessage = "Recipient name must contain English letters only.")]
+        public string RecipientName { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Phone number is required.")]
+        [RegularExpression(@"^[0-9]+$", ErrorMessage = "Phone number must contain digits (0-9) only.")]
+        public string PhoneNumber { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Address line is required.")]
+        public string AddressLine { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Township is required.")]
+        public string Township { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "City is required.")]
+        public string City { get; set; } = string.Empty;
+
+        public bool IsDefault { get; set; }
+    }
+
+    private sealed class PasswordFormModel
+    {
+        [Required(ErrorMessage = "Current password is required.")]
+        public string CurrentPassword { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "New password is required.")]
+        [RegularExpression(@"^[\x21-\x7E]+$", ErrorMessage = "Password must contain English characters without spaces.")]
+        public string NewPassword { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Confirm new password is required.")]
+        [Compare(nameof(NewPassword), ErrorMessage = "New password and confirmation do not match.")]
+        public string ConfirmNewPassword { get; set; } = string.Empty;
+    }
+}

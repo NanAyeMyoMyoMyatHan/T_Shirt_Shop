@@ -1,8 +1,246 @@
 @page "/"
+@inject CustomerApiServices ApiServices
 
-<PageTitle>EVERYDAY</PageTitle>
+<PageTitle>TeeLove - Wear Your Mood ❤️</PageTitle>
 
-<div class="everyday-card p-4 mt-4">
-    <h1 class="h3 fw-semibold mb-2">EVERYDAY</h1>
-    <p class="text-muted mb-0">Customer portal</p>
-</div>
+<!-- Hero Banner -->
+<section class="tl-hero mb-5">
+    <div class="row align-items-center g-4">
+        <div class="col-12 col-lg-7">
+            <span class="tl-hero-pill mb-3">✨ New Cream &amp; Mocha Collection</span>
+            <h1 class="tl-hero-title mb-3">Cute Tees for Every Mood</h1>
+            <p class="font-script fs-3 mb-2" style="color: var(--tl-brown-primary);">Soft. Comfy. You.</p>
+            <p class="mb-4" style="color: var(--tl-text-secondary); max-width: 500px;">
+                Thoughtfully crafted 100% combed cotton T-shirts in warm, cozy tones made for effortless everyday styling.
+            </p>
+            <div class="d-flex flex-wrap gap-3">
+                <a href="/shop" class="btn tl-btn-primary px-4 py-2">Shop Now</a>
+                <a href="/shop?sort=newest" class="btn tl-btn-secondary px-4 py-2">New Arrivals</a>
+            </div>
+        </div>
+
+        <div class="col-12 col-lg-5">
+            <div class="tl-hero-visual text-center">
+                @if (_featuredHeroProduct is not null && !string.IsNullOrWhiteSpace(_featuredHeroProduct.PrimaryImageUrl))
+                {
+                    <a href="/product/@_featuredHeroProduct.ProductId">
+                        <img src="@ApiServices.ResolveAssetUrl(_featuredHeroProduct.PrimaryImageUrl)"
+                             alt="@_featuredHeroProduct.ProductName"
+                             class="img-fluid rounded-4 mb-3"
+                             style="max-height: 310px; object-fit: cover; width: 100%;" />
+                    </a>
+                    <div class="d-flex justify-content-between align-items-center px-1">
+                        <span class="fw-semibold">@_featuredHeroProduct.ProductName</span>
+                        <span class="fw-semibold" style="color: var(--tl-brown-primary);">@_featuredHeroProduct.MinPrice.ToString("N0") MMK</span>
+                    </div>
+                }
+                else
+                {
+                    <div class="py-5 px-3 rounded-4" style="background-color: var(--tl-bg-secondary);">
+                        <div class="display-3 mb-2">👕</div>
+                        <div class="fw-semibold" style="color: var(--tl-brown-dark);">TeeLove Signature Fit</div>
+                        <div class="small" style="color: var(--tl-text-secondary);">Wear Your Mood ❤️</div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- Shop by Category -->
+<section class="mb-5">
+    <div class="d-flex justify-content-between align-items-end mb-3">
+        <div>
+            <h2 class="h4 fw-semibold mb-1">Shop by Category</h2>
+            <p class="small mb-0" style="color: var(--tl-text-secondary);">Find the silhouette that matches your day</p>
+        </div>
+        <a href="/shop" class="small fw-semibold">View all &rarr;</a>
+    </div>
+
+    <div class="row g-3">
+        @foreach (var cat in Categories)
+        {
+            <div class="col-6 col-md-4 col-lg">
+                <a href="/shop?search=@Uri.EscapeDataString(cat.Query)" class="tl-category-card">
+                    <div class="tl-category-emoji">@cat.Emoji</div>
+                    <div class="fw-semibold small">@cat.Name</div>
+                </a>
+            </div>
+        }
+    </div>
+</section>
+
+@if (_isLoading)
+{
+    <LoadingIndicator Message="Loading cute tees..." />
+}
+else if (_products.Count > 0)
+{
+    <!-- New Arrivals -->
+    <section class="mb-5">
+        <div class="d-flex justify-content-between align-items-end mb-3">
+            <div>
+                <h2 class="h4 fw-semibold mb-1">New Arrivals</h2>
+                <p class="small mb-0" style="color: var(--tl-text-secondary);">Fresh drops just landed in store</p>
+            </div>
+            <a href="/shop" class="small fw-semibold">Shop all &rarr;</a>
+        </div>
+
+        <div class="tl-product-grid">
+            @foreach (var product in _products.Take(4))
+            {
+                <ProductCard Product="product" />
+            }
+        </div>
+    </section>
+
+    <!-- Best Sellers & Featured -->
+    @if (_products.Count > 4)
+    {
+        <section class="mb-5">
+            <div class="d-flex justify-content-between align-items-end mb-3">
+                <div>
+                    <h2 class="h4 fw-semibold mb-1">Featured &amp; Best Sellers</h2>
+                    <p class="small mb-0" style="color: var(--tl-text-secondary);">Community favorites you will wear on repeat</p>
+                </div>
+                <a href="/shop" class="small fw-semibold">Explore more &rarr;</a>
+            </div>
+
+            <div class="tl-product-grid">
+                @foreach (var product in _products.Skip(4).Take(4))
+                {
+                    <ProductCard Product="product" />
+                }
+            </div>
+        </section>
+    }
+}
+
+<!-- Why Shop With Us -->
+<section class="mb-5">
+    <div class="tl-card p-4 p-md-5" style="background-color: var(--tl-bg-secondary);">
+        <div class="text-center mb-4">
+            <h2 class="h4 fw-semibold mb-1">Why Shop With TeeLove?</h2>
+            <p class="small mb-0" style="color: var(--tl-text-secondary);">Made to feel like your favorite weekend tee</p>
+        </div>
+        <div class="row g-3 text-center">
+            <div class="col-12 col-md-4">
+                <div class="p-3 bg-white rounded-4 h-100 border" style="border-color: var(--tl-border) !important;">
+                    <div class="fs-3 mb-2">☁️</div>
+                    <h3 class="h6 fw-semibold">Cloud-Soft Cotton</h3>
+                    <p class="small mb-0" style="color: var(--tl-text-secondary);">Breathable, skin-friendly fabric that stays soft wash after wash.</p>
+                </div>
+            </div>
+            <div class="col-12 col-md-4">
+                <div class="p-3 bg-white rounded-4 h-100 border" style="border-color: var(--tl-border) !important;">
+                    <div class="fs-3 mb-2">🚚</div>
+                    <h3 class="h6 fw-semibold">Fast Local Delivery</h3>
+                    <p class="small mb-0" style="color: var(--tl-text-secondary);">Free shipping on orders over 50,000 MMK with real-time tracking.</p>
+                </div>
+            </div>
+            <div class="col-12 col-md-4">
+                <div class="p-3 bg-white rounded-4 h-100 border" style="border-color: var(--tl-border) !important;">
+                    <div class="fs-3 mb-2">🤎</div>
+                    <h3 class="h6 fw-semibold">Earn Mood Points</h3>
+                    <p class="small mb-0" style="color: var(--tl-text-secondary);">Collect TeeLove loyalty points every time you shop with us.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- Customer Reviews -->
+<section class="mb-5">
+    <h2 class="h4 fw-semibold mb-3 text-center">Loved by Our Community</h2>
+    <div class="row g-3">
+        <div class="col-12 col-md-4">
+            <div class="tl-card p-4 h-100">
+                <div class="mb-2" style="color: var(--tl-terracotta);">★★★★★</div>
+                <p class="small mb-3">"The cream oversized tee is so soft and the fit is super flattering. Definitely ordering more colors!"</p>
+                <div class="small fw-semibold">— May Thu</div>
+            </div>
+        </div>
+        <div class="col-12 col-md-4">
+            <div class="tl-card p-4 h-100">
+                <div class="mb-2" style="color: var(--tl-terracotta);">★★★★★</div>
+                <p class="small mb-3">"Love the warm earthy colors. Delivery was quick and packaging was adorable."</p>
+                <div class="small fw-semibold">— Hnin Wai</div>
+            </div>
+        </div>
+        <div class="col-12 col-md-4">
+            <div class="tl-card p-4 h-100">
+                <div class="mb-2" style="color: var(--tl-terracotta);">★★★★★</div>
+                <p class="small mb-3">"Best everyday basic tees! Comfortable even in warm weather."</p>
+                <div class="small fw-semibold">— Kyaw Zin</div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- Newsletter -->
+<section class="tl-card p-4 p-md-5 text-center">
+    <span class="font-script fs-3" style="color: var(--tl-brown-primary);">Stay in the loop ✉️</span>
+    <h2 class="h4 fw-semibold mt-1 mb-2">Get 10% Off Your First Mood</h2>
+    <p class="small mb-4" style="color: var(--tl-text-secondary);">Subscribe for cute new drops, restocks, and cozy styling tips.</p>
+
+    @if (_newsletterSubscribed)
+    {
+        <div class="tl-alert-success d-inline-block px-4">
+            Thank you for joining the TeeLove club! ❤️
+        </div>
+    }
+    else
+    {
+        <form class="d-flex flex-column flex-sm-row justify-content-center gap-2 mx-auto" style="max-width: 460px;" @onsubmit="SubscribeNewsletter" @onsubmit:preventDefault>
+            <input type="email"
+                   class="form-control tl-input"
+                   placeholder="Enter your email address"
+                   @bind="_newsletterEmail"
+                   required />
+            <button type="submit" class="btn tl-btn-primary text-nowrap">Subscribe</button>
+        </form>
+    }
+</section>
+
+@code {
+    private static readonly (string Name, string Emoji, string Query)[] Categories =
+    {
+        ("Oversized Tees", "🧸", "Oversized"),
+        ("Graphic Tees", "🎨", "Graphic"),
+        ("Pocket Tees", "Pocket", "Pocket"),
+        ("Printed Tees", "🌸", "Printed"),
+        ("Hoodies", "🧥", "Hoodie")
+    };
+
+    private List<CustomerProductSummaryModel> _products = new();
+    private CustomerProductSummaryModel? _featuredHeroProduct;
+    private bool _isLoading = true;
+    private string _newsletterEmail = string.Empty;
+    private bool _newsletterSubscribed;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await ApiServices.GetProductsAsync(new GetCustomerProductsRequestModel
+        {
+            PageNo = 1,
+            PageSize = 10
+        });
+
+        if (result.IsSuccess && result.Data is not null)
+        {
+            _products = result.Data.Products.ToList();
+            _featuredHeroProduct = _products.FirstOrDefault();
+        }
+
+        _isLoading = false;
+    }
+
+    private void SubscribeNewsletter()
+    {
+        if (!string.IsNullOrWhiteSpace(_newsletterEmail))
+        {
+            _newsletterSubscribed = true;
+            _newsletterEmail = string.Empty;
+        }
+    }
+}

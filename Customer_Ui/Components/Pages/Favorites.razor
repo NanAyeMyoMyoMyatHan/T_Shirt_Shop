@@ -1,0 +1,88 @@
+@page "/favorites"
+@inject CustomerApiServices ApiServices
+@inject StorefrontStateService StorefrontState
+@inject IJSRuntime JS
+@implements IDisposable
+
+<PageTitle>My Favorites - TeeLove</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h1 class="h3 fw-semibold mb-1">My Favorites</h1>
+        <p class="small mb-0" style="color: var(--tl-text-secondary);">Your saved TeeLove mood picks ❤️</p>
+    </div>
+    <a href="/shop" class="btn tl-btn-outline btn-sm">Explore More</a>
+</div>
+
+@if (_isLoading)
+{
+    <LoadingIndicator Message="Loading your favorites..." />
+}
+else if (_favoriteProducts.Count == 0)
+{
+    <EmptyState Icon="♡"
+                Title="No favorites saved yet"
+                Message="Tap the heart icon on any T-shirt you love to save it here for later."
+                ActionText="Browse T-Shirts"
+                ActionHref="/shop" />
+}
+else
+{
+    <div class="tl-product-grid">
+        @foreach (var product in _favoriteProducts)
+        {
+            <ProductCard Product="product" />
+        }
+    </div>
+}
+
+@code {
+    private List<CustomerProductSummaryModel> _allProducts = new();
+    private List<CustomerProductSummaryModel> _favoriteProducts = new();
+    private bool _isLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        StorefrontState.OnChange += RefreshFavorites;
+        var result = await ApiServices.GetProductsAsync(new GetCustomerProductsRequestModel
+        {
+            PageNo = 1,
+            PageSize = 100
+        });
+
+        if (result.IsSuccess && result.Data is not null)
+        {
+            _allProducts = result.Data.Products.ToList();
+        }
+
+        FilterFavorites();
+        _isLoading = false;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await StorefrontState.EnsureWishlistLoadedAsync(JS);
+            FilterFavorites();
+            StateHasChanged();
+        }
+    }
+
+    private void RefreshFavorites()
+    {
+        FilterFavorites();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void FilterFavorites()
+    {
+        var ids = StorefrontState.WishlistIds;
+        _favoriteProducts = _allProducts.Where(p => ids.Contains(p.ProductId)).ToList();
+    }
+
+    public void Dispose()
+    {
+        StorefrontState.OnChange -= RefreshFavorites;
+    }
+}

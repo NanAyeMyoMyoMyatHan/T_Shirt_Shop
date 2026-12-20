@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <PackageReference Include="Serilog.AspNetCore" Version="10.0.0" />
+    <ProjectReference Include="..\Customer_Model\Customer_Model.csproj" />
     <ProjectReference Include="..\T_Shirt_Shop_Shared\T_Shirt_Shop_Shared.csproj" />
   </ItemGroup>
 

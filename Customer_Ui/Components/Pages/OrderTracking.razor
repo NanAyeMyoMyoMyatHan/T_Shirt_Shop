@@ -1,0 +1,123 @@
+@page "/orders/{OrderId:int}"
+@attribute [Authorize]
+@inject CustomerApiServices ApiServices
+
+<PageTitle>Order Tracking - TeeLove</PageTitle>
+
+<div class="mb-3">
+    <a href="/orders" class="small fw-medium">&larr; Back to My Orders</a>
+</div>
+
+@if (_isLoading)
+{
+    <LoadingIndicator Message="Loading order tracking..." />
+}
+else if (_order is null)
+{
+    <EmptyState Icon="📦"
+                Title="Order not found"
+                Message="We couldn't find this order in your account."
+                ActionText="View My Orders"
+                ActionHref="/orders" />
+}
+else
+{
+    <div class="tl-card p-4 mb-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+            <div>
+                <h1 class="h4 fw-semibold mb-1">Order @_order.OrderNumber</h1>
+                <div class="small" style="color: var(--tl-text-secondary);">
+                    Placed on @_order.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, hh:mm tt")
+                </div>
+            </div>
+
+            <span class="badge rounded-pill px-3 py-2 fs-6" style="background-color: var(--tl-bg-secondary); color: var(--tl-brown-dark);">
+                @_order.OrderStatus
+            </span>
+        </div>
+
+        @if (string.Equals(_order.OrderStatus, "Cancelled", StringComparison.OrdinalIgnoreCase))
+        {
+            <div class="tl-alert-danger mb-3">
+                This order was cancelled. @(string.IsNullOrWhiteSpace(_order.CancelReason) ? "" : $"Reason: {_order.CancelReason}")
+            </div>
+        }
+        else
+        {
+            <OrderStatusTimeline Status="@_order.OrderStatus" />
+        }
+    </div>
+
+    <div class="row g-4">
+        <div class="col-12 col-lg-7">
+            <div class="tl-card p-4">
+                <h2 class="h5 fw-semibold mb-3">Ordered Items</h2>
+                <div class="d-flex flex-column gap-3">
+                    @foreach (var item in _order.Items)
+                    {
+                        <div class="d-flex justify-content-between align-items-center pb-2 border-bottom" style="border-color: var(--tl-border) !important;">
+                            <div>
+                                <div class="fw-medium">@item.ProductName</div>
+                                <div class="small" style="color: var(--tl-text-secondary);">
+                                    Color: @item.ColorName &middot; Size: @item.SizeName &middot; Qty: @item.Quantity
+                                </div>
+                            </div>
+                            <div class="fw-semibold">@item.Subtotal.ToString("N0") MMK</div>
+                        </div>
+                    }
+                </div>
+                <div class="d-flex justify-content-between fw-bold fs-5 mt-3" style="color: var(--tl-brown-dark);">
+                    <span>Order Total</span>
+                    <span>@_order.TotalAmount.ToString("N0") MMK</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-lg-5">
+            <div class="tl-card p-4 mb-4">
+                <h2 class="h6 fw-semibold mb-2">Delivery Address</h2>
+                <div class="small fw-medium">@_order.ShippingRecipientName</div>
+                <div class="small" style="color: var(--tl-text-secondary);">@_order.ShippingPhoneNumber</div>
+                <div class="small mt-1" style="color: var(--tl-text-secondary);">@_order.ShippingAddress</div>
+                @if (!string.IsNullOrWhiteSpace(_order.Notes))
+                {
+                    <div class="small mt-2 fst-italic" style="color: var(--tl-text-secondary);">Note: @_order.Notes</div>
+                }
+            </div>
+
+            @if (_order.Payment is not null)
+            {
+                <div class="tl-card p-4">
+                    <h2 class="h6 fw-semibold mb-2">Payment Information</h2>
+                    <div class="d-flex justify-content-between small mb-1">
+                        <span style="color: var(--tl-text-secondary);">Method</span>
+                        <span class="fw-medium">@_order.Payment.PaymentMethod</span>
+                    </div>
+                    <div class="d-flex justify-content-between small mb-1">
+                        <span style="color: var(--tl-text-secondary);">Status</span>
+                        <span class="fw-medium">@_order.Payment.PaymentStatus</span>
+                    </div>
+                    <div class="d-flex justify-content-between small">
+                        <span style="color: var(--tl-text-secondary);">Amount</span>
+                        <span class="fw-semibold">@_order.Payment.Amount.ToString("N0") MMK</span>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int OrderId { get; set; }
+
+    private CustomerOrderDetailModel? _order;
+    private bool _isLoading = true;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _isLoading = true;
+        var result = await ApiServices.GetOrderDetailAsync(OrderId);
+        _order = result.IsSuccess ? result.Data?.Order : null;
+        _isLoading = false;
+    }
+}

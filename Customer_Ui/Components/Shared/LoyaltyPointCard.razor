@@ -1,0 +1,41 @@
+<div class="tl-card p-4" style="background: linear-gradient(135deg, #FFF8EF 0%, #F5EBDD 100%);">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+        <div>
+            <span class="badge rounded-pill px-3 py-2 mb-2" style="background-color: var(--tl-brown-dark); color: #FFFFFF;">
+                ✨ @Loyalty.TierName
+            </span>
+            <h3 class="h5 fw-semibold mb-0">TeeLove Loyalty Points</h3>
+        </div>
+
+        <div class="text-end">
+            <div class="small" style="color: var(--tl-text-secondary);">Current Balance</div>
+            <div class="fs-3 fw-bold" style="color: var(--tl-brown-primary);">@Loyalty.CurrentBalance.ToString("N0") pts</div>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-6 col-md-4">
+            <div class="p-3 rounded-3 bg-white border" style="border-color: var(--tl-border) !important;">
+                <div class="small" style="color: var(--tl-text-secondary);">Total Earned</div>
+                <div class="fw-semibold">@Loyalty.LifetimePoints.ToString("N0") pts</div>
+            </div>
+        </div>
+        <div class="col-6 col-md-4">
+            <div class="p-3 rounded-3 bg-white border" style="border-color: var(--tl-border) !important;">
+                <div class="small" style="color: var(--tl-text-secondary);">Points Redeemed</div>
+                <div class="fw-semibold">@Loyalty.RedeemedPoints.ToString("N0") pts</div>
+            </div>
+        </div>
+        <div class="col-12 col-md-4">
+            <div class="p-3 rounded-3 bg-white border" style="border-color: var(--tl-border) !important;">
+                <div class="small" style="color: var(--tl-text-secondary);">How to Earn</div>
+                <div class="small fw-medium">Earned automatically on completed orders</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public GetCustomerLoyaltyResponseModel Loyalty { get; set; } = new();
+}

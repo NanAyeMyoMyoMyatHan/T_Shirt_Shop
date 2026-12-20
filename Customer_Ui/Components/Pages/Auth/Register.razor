@@ -1,0 +1,298 @@
+@page "/register"
+@layout AuthLayout
+@attribute [AllowAnonymous]
+@using System.ComponentModel.DataAnnotations
+@using System.Text.RegularExpressions
+@inject CustomerApiServices ApiServices
+@inject CustomerAuthSessionStore SessionStore
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager Navigation
+
+<PageTitle>Create Account - TeeLove</PageTitle>
+
+<div class="tl-auth-split">
+    <AuthIllustration Heading="Join the TeeLove Family!"
+                      Subtitle="Find your style. Wear your mood." />
+
+    <div class="tl-auth-form-pane">
+        <div class="mb-3">
+            <h1 class="h3 fw-bold mb-1" style="color: var(--tl-brown-dark);">Create Your Account ✨</h1>
+            <p class="small mb-0" style="color: var(--tl-text-secondary);">Join TeeLove and start your journey.</p>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(_errorMessage))
+        {
+            <div class="tl-alert-danger mb-3" role="alert">
+                @_errorMessage
+            </div>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(_successMessage))
+        {
+            <div class="tl-alert-success mb-3" role="status">
+                @_successMessage
+            </div>
+        }
+
+        <EditForm Model="_formModel" OnValidSubmit="HandleRegisterAsync" FormName="CustomerRegisterForm">
+            <DataAnnotationsValidator />
+
+            <div class="mb-3">
+                <label class="form-label tl-label" for="registerFullNameInput">Full Name</label>
+                <InputText id="registerFullNameInput"
+                           class="form-control tl-auth-input"
+                           @bind-Value="_formModel.FullName"
+                           @oninput="OnFullNameInput"
+                           placeholder="e.g. Su Su Aung"
+                           autocomplete="name"
+                           disabled="@_isSubmitting" />
+                <ValidationMessage For="() => _formModel.FullName" class="tl-validation" />
+            </div>
+
+            <div class="row g-3 mb-3">
+                <div class="col-12 col-sm-6">
+                    <label class="form-label tl-label" for="registerEmailInput">Email</label>
+                    <InputText id="registerEmailInput"
+                               type="email"
+                               class="form-control tl-auth-input"
+                               @bind-Value="_formModel.Email"
+                               @oninput="OnEmailInput"
+                               placeholder="name@example.com"
+                               autocomplete="email"
+                               disabled="@_isSubmitting" />
+                    <ValidationMessage For="() => _formModel.Email" class="tl-validation" />
+                </div>
+
+                <div class="col-12 col-sm-6">
+                    <label class="form-label tl-label" for="registerPhoneInput">
+                        Phone Number <span class="small fw-normal" style="color: var(--tl-text-secondary);">(Optional)</span>
+                    </label>
+                    <InputText id="registerPhoneInput"
+                               type="tel"
+                               inputmode="numeric"
+                               class="form-control tl-auth-input"
+                               @bind-Value="_formModel.Phone"
+                               @oninput="OnPhoneInput"
+                               placeholder="09xxxxxxxxx"
+                               autocomplete="tel"
+                               disabled="@_isSubmitting" />
+                    <ValidationMessage For="() => _formModel.Phone" class="tl-validation" />
+                </div>
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label tl-label" for="registerPasswordInput">Password</label>
+                <div class="input-group">
+                    <InputText id="registerPasswordInput"
+                               type="@(_showPassword ? "text" : "password")"
+                               class="form-control tl-auth-input"
+                               @bind-Value="_formModel.Password"
+                               @oninput="OnPasswordInput"
+                               placeholder="Create a password"
+                               autocomplete="new-password"
+                               disabled="@_isSubmitting" />
+                    <button type="button"
+                            class="btn tl-btn-outline"
+                            style="border-top-left-radius: 0; border-bottom-left-radius: 0; border-top-right-radius: 0.9rem; border-bottom-right-radius: 0.9rem;"
+                            @onclick="TogglePasswordVisibility"
+                            disabled="@_isSubmitting">
+                        @(_showPassword ? "Hide" : "Show")
+                    </button>
+                </div>
+                <ValidationMessage For="() => _formModel.Password" class="tl-validation" />
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label tl-label" for="registerConfirmPasswordInput">Confirm Password</label>
+                <div class="input-group">
+                    <InputText id="registerConfirmPasswordInput"
+                               type="@(_showConfirmPassword ? "text" : "password")"
+                               class="form-control tl-auth-input"
+                               @bind-Value="_formModel.ConfirmPassword"
+                               @oninput="OnConfirmPasswordInput"
+                               placeholder="Re-enter your password"
+                               autocomplete="new-password"
+                               disabled="@_isSubmitting" />
+                    <button type="button"
+                            class="btn tl-btn-outline"
+                            style="border-top-left-radius: 0; border-bottom-left-radius: 0; border-top-right-radius: 0.9rem; border-bottom-right-radius: 0.9rem;"
+                            @onclick="ToggleConfirmPasswordVisibility"
+                            disabled="@_isSubmitting">
+                        @(_showConfirmPassword ? "Hide" : "Show")
+                    </button>
+                </div>
+                <ValidationMessage For="() => _formModel.ConfirmPassword" class="tl-validation" />
+            </div>
+
+            <div class="mb-4">
+                <label class="d-flex align-items-start gap-2 small mb-0" style="color: var(--tl-text-secondary); cursor: pointer;">
+                    <InputCheckbox @bind-Value="_formModel.AcceptTerms" class="form-check-input mt-1" disabled="@_isSubmitting" />
+                    <span>
+                        I agree to the Terms &amp; Conditions and
+                        <button type="button" class="btn btn-link btn-sm p-0 align-baseline" @onclick="() => _showPrivacyModal = true">
+                            Privacy Policy
+                        </button>.
+                    </span>
+                </label>
+                <ValidationMessage For="() => _formModel.AcceptTerms" class="tl-validation" />
+            </div>
+
+            <button type="submit"
+                    class="btn tl-btn-primary w-100 py-2"
+                    disabled="@_isSubmitting">
+                @if (_isSubmitting)
+                {
+                    <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                    <span>Creating Account...</span>
+                }
+                else
+                {
+                    <span>Create Account</span>
+                }
+            </button>
+        </EditForm>
+
+        <div class="text-center mt-4 pt-3 border-top small" style="border-color: var(--tl-border) !important; color: var(--tl-text-secondary);">
+            Already have an account? <a href="/login" class="fw-semibold">Login</a>
+        </div>
+    </div>
+</div>
+
+@if (_showPrivacyModal)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(63, 48, 40, 0.45);" role="dialog">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content rounded-4 border-0">
+                <div class="modal-header border-0">
+                    <h2 class="h5 fw-semibold mb-0">TeeLove Privacy Policy</h2>
+                    <button type="button" class="btn-close" @onclick="() => _showPrivacyModal = false"></button>
+                </div>
+                <div class="modal-body pt-0 small" style="color: var(--tl-text-secondary);">
+                    We respect your privacy. Your name, email, phone number, and delivery addresses are used solely to process your TeeLove orders, loyalty points, and customer support requests.
+                </div>
+                <div class="modal-footer border-0 pt-0">
+                    <button type="button" class="btn tl-btn-primary btn-sm" @onclick="() => _showPrivacyModal = false">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private static readonly Regex DisallowedFullNameChars = new(@"[^A-Za-z\s.'-]", RegexOptions.Compiled);
+    private static readonly Regex DisallowedEmailChars = new(@"[^A-Za-z0-9._@-]", RegexOptions.Compiled);
+    private static readonly Regex DisallowedPhoneChars = new(@"[^0-9]", RegexOptions.Compiled);
+    private static readonly Regex DisallowedPasswordChars = new(@"[^\x21-\x7E]", RegexOptions.Compiled);
+
+    private readonly RegisterFormModel _formModel = new();
+    private bool _showPassword;
+    private bool _showConfirmPassword;
+    private bool _isSubmitting;
+    private bool _showPrivacyModal;
+    private string? _errorMessage;
+    private string? _successMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        if (authState.User.Identity?.IsAuthenticated == true)
+        {
+            Navigation.NavigateTo("/", replace: true);
+        }
+    }
+
+    private void OnFullNameInput(ChangeEventArgs args) =>
+        _formModel.FullName = DisallowedFullNameChars.Replace(args.Value?.ToString() ?? string.Empty, string.Empty);
+
+    private void OnEmailInput(ChangeEventArgs args) =>
+        _formModel.Email = DisallowedEmailChars.Replace(args.Value?.ToString() ?? string.Empty, string.Empty);
+
+    private void OnPhoneInput(ChangeEventArgs args) =>
+        _formModel.Phone = DisallowedPhoneChars.Replace(args.Value?.ToString() ?? string.Empty, string.Empty);
+
+    private void OnPasswordInput(ChangeEventArgs args) =>
+        _formModel.Password = DisallowedPasswordChars.Replace(args.Value?.ToString() ?? string.Empty, string.Empty);
+
+    private void OnConfirmPasswordInput(ChangeEventArgs args) =>
+        _formModel.ConfirmPassword = DisallowedPasswordChars.Replace(args.Value?.ToString() ?? string.Empty, string.Empty);
+
+    private void TogglePasswordVisibility() => _showPassword = !_showPassword;
+
+    private void ToggleConfirmPasswordVisibility() => _showConfirmPassword = !_showConfirmPassword;
+
+    private async Task HandleRegisterAsync()
+    {
+        if (_isSubmitting)
+        {
+            return;
+        }
+
+        _errorMessage = null;
+        _successMessage = null;
+        _isSubmitting = true;
+
+        try
+        {
+            var request = new CustomerRegisterRequestModel
+            {
+                FullName = _formModel.FullName.Trim(),
+                Username = _formModel.Email.Trim(),
+                Email = _formModel.Email.Trim(),
+                Phone = string.IsNullOrWhiteSpace(_formModel.Phone) ? null : _formModel.Phone.Trim(),
+                Password = _formModel.Password,
+                ConfirmPassword = _formModel.ConfirmPassword
+            };
+
+            var result = await ApiServices.RegisterAsync(request);
+            if (!result.IsSuccess || result.Data is null)
+            {
+                _errorMessage = string.IsNullOrWhiteSpace(result.Message)
+                    ? "Unable to create your account. Please check your details."
+                    : result.Message;
+                return;
+            }
+
+            _successMessage = result.Message;
+            var handoffKey = SessionStore.CreatePendingHandoff(
+                result.Data.AccessToken,
+                result.Data.ExpiresAt,
+                result.Data.Customer);
+
+            Navigation.NavigateTo($"/bff/complete-login?key={Uri.EscapeDataString(handoffKey)}", forceLoad: true);
+        }
+        catch
+        {
+            _errorMessage = "An unexpected error occurred while creating your account. Please try again.";
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
+    private sealed class RegisterFormModel
+    {
+        [Required(ErrorMessage = "Full name is required.")]
+        [RegularExpression(@"^[A-Za-z\s.'-]+$", ErrorMessage = "Full name must contain English letters only.")]
+        public string FullName { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Email address is required.")]
+        [EmailAddress(ErrorMessage = "Please enter a valid email address.")]
+        [RegularExpression(@"^[A-Za-z0-9._@-]+$", ErrorMessage = "Email must contain English characters without spaces.")]
+        public string Email { get; set; } = string.Empty;
+
+        [RegularExpression(@"^[0-9]*$", ErrorMessage = "Phone number must contain digits (0-9) only.")]
+        public string Phone { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Password is required.")]
+        [RegularExpression(@"^[\x21-\x7E]+$", ErrorMessage = "Password must contain English letters, numbers, or symbols without spaces.")]
+        public string Password { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Confirm password is required.")]
+        [Compare(nameof(Password), ErrorMessage = "Password and confirm password do not match.")]
+        public string ConfirmPassword { get; set; } = string.Empty;
+
+        [Range(typeof(bool), "true", "true", ErrorMessage = "Please accept the Terms & Conditions to continue.")]
+        public bool AcceptTerms { get; set; }
+    }
+}
