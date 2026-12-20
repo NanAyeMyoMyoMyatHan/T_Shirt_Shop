@@ -18,6 +18,7 @@
   </Folder>
   <Folder Name="/Shared/">
     <Project Path="Admin_Model/Admin_Model.csproj" />
+    <Project Path="Customer_Model/Customer_Model.csproj" />
     <Project Path="T_Shirt_Shop_Shared/T_Shirt_Shop_Shared.csproj" />
   </Folder>
 </Solution>
