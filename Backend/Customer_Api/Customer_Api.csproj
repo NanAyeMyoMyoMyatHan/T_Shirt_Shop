@@ -4,13 +4,16 @@
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>d9b4f8c1-4c22-4a91-9b3e-52f8c7a61001</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Swashbuckle.AspNetCore" Version="6.6.2" />
     <PackageReference Include="Serilog.AspNetCore" Version="10.0.0" />
+    <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.19.2" />
     <ProjectReference Include="..\..\T_Shirt_Shop_Database\T_Shirt_Shop_Database.csproj" />
     <ProjectReference Include="..\..\Customer_Domain\Customer_Domain.csproj" />
+    <ProjectReference Include="..\..\Customer_Model\Customer_Model.csproj" />
     <ProjectReference Include="..\..\T_Shirt_Shop_Shared\T_Shirt_Shop_Shared.csproj" />
   </ItemGroup>
 
