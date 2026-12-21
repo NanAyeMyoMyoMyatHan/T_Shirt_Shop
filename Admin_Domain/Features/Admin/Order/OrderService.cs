@@ -160,6 +160,10 @@ public sealed class OrderService : IOrderService
                 })
                 .ToListAsync(cancellationToken);
 
+            var payment = await _database.TblPayments
+                .AsNoTracking()
+                .FirstOrDefaultAsync(p => p.OrderId == orderId, cancellationToken);
+
             return Result<GetOrderDetailResponseModel>.Success(new GetOrderDetailResponseModel
             {
                 OrderId = header.OrderId,
@@ -183,6 +187,8 @@ public sealed class OrderService : IOrderService
                 UpdatedAt = header.UpdatedAt,
                 PaymentMethod = header.PaymentMethod,
                 PaymentStatus = header.PaymentStatus,
+                TransactionReference = payment?.TransactionReference,
+                ScreenshotUrl = payment?.ScreenshotUrl,
                 Items = items
             });
         }
@@ -429,18 +435,18 @@ public sealed class OrderService : IOrderService
 
             if (string.Equals(targetStatus, OrderStatuses.Delivered, StringComparison.OrdinalIgnoreCase))
             {
-                var codPayment = await _database.TblPayments
+                var pendingPayment = await _database.TblPayments
                     .FirstOrDefaultAsync(
-                        p => p.OrderId == order.OrderId && p.PaymentMethod == "COD" && p.PaymentStatus == "Pending",
+                        p => p.OrderId == order.OrderId && (p.PaymentStatus == "Pending" || p.PaymentStatus == "Submitted"),
                         cancellationToken);
 
-                if (codPayment is not null)
+                if (pendingPayment is not null)
                 {
-                    codPayment.PaymentStatus = "Paid";
-                    codPayment.PaidAt = nowUtc;
-                    codPayment.VerifiedBy = actingUserId > 0 ? actingUserId : null;
-                    codPayment.VerifiedAt = nowUtc;
-                    codPayment.UpdatedAt = nowUtc;
+                    pendingPayment.PaymentStatus = "Paid";
+                    pendingPayment.PaidAt = nowUtc;
+                    pendingPayment.VerifiedBy = actingUserId > 0 ? actingUserId : null;
+                    pendingPayment.VerifiedAt = nowUtc;
+                    pendingPayment.UpdatedAt = nowUtc;
                 }
             }
 

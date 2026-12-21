@@ -138,6 +138,8 @@ public sealed class GetOrderDetailResponseModel
     public DateTime? UpdatedAt { get; set; }
     public string? PaymentMethod { get; set; }
     public string? PaymentStatus { get; set; }
+    public string? TransactionReference { get; set; }
+    public string? ScreenshotUrl { get; set; }
     public IReadOnlyList<OrderItemResponseModel> Items { get; set; } = Array.Empty<OrderItemResponseModel>();
 }
 

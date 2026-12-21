@@ -5,7 +5,7 @@
 @inject AuthenticationStateProvider AuthStateProvider
 @inject UiNotificationService Notifications
 
-<PageTitle>Order Details - EVERYDAY</PageTitle>
+<PageTitle>Order Details - TeeLove</PageTitle>
 
 <PermissionGate PermissionCode="ORDER_VIEW">
     @if (_isLoading)
@@ -109,6 +109,25 @@
 
                         <dt class="col-sm-5">Last Updated</dt>
                         <dd class="col-sm-7">@(_detail.UpdatedAt?.ToString("yyyy-MM-dd HH:mm") ?? "-")</dd>
+
+                        @if (!string.IsNullOrWhiteSpace(_detail.TransactionReference))
+                        {
+                            <dt class="col-sm-5">Transaction Ref (Last 3)</dt>
+                            <dd class="col-sm-7"><code>@_detail.TransactionReference</code></dd>
+                        }
+
+                        @if (!string.IsNullOrWhiteSpace(_detail.ScreenshotUrl))
+                        {
+                            <dt class="col-sm-5">Payment Receipt</dt>
+                            <dd class="col-sm-7">
+                                <a href="@ApiServices.ResolveAssetUrl(_detail.ScreenshotUrl)" target="_blank" rel="noopener">
+                                    <img src="@ApiServices.ResolveAssetUrl(_detail.ScreenshotUrl)"
+                                         alt="MMQR transaction receipt"
+                                         class="rounded border"
+                                         style="max-width: 180px; max-height: 180px; object-fit: cover; border-color: var(--color-border) !important;" />
+                                </a>
+                            </dd>
+                        }
                     </dl>
                 </div>
             </div>
