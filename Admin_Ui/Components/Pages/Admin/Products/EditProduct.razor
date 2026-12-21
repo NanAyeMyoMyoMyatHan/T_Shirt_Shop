@@ -69,7 +69,22 @@
                                 <ValidationMessage For="() => _form.ProductCode" class="everyday-validation" />
                             </div>
 
-                            <div class="col-md-6">
+                            <div class="col-md-4">
+                                <label class="form-label everyday-label" for="editCategoryInput">Category</label>
+                                <InputSelect id="editCategoryInput"
+                                             class="form-select everyday-input"
+                                             @bind-Value="_form.CategoryId"
+                                             @bind-Value:after="MarkDirty"
+                                             disabled="@_isSaving">
+                                    <option value="">Select category</option>
+                                    @foreach (var category in _categories)
+                                    {
+                                        <option value="@category.CategoryId">@category.CategoryName</option>
+                                    }
+                                </InputSelect>
+                            </div>
+
+                            <div class="col-md-4">
                                 <label class="form-label everyday-label" for="editPriceInput">Base Price (MMK)</label>
                                 <InputNumber id="editPriceInput"
                                              class="form-control everyday-input"
@@ -79,7 +94,7 @@
                                 <ValidationMessage For="() => _form.BasePrice" class="everyday-validation" />
                             </div>
 
-                            <div class="col-md-6 d-flex align-items-end">
+                            <div class="col-md-4 d-flex align-items-end">
                                 <div class="form-check mb-2">
                                     <InputCheckbox id="editActiveCheck"
                                                    class="form-check-input darker-border-checkbox"
@@ -193,6 +208,7 @@
     public int ProductId { get; set; }
 
     private EditProductForm _form = new();
+    private IReadOnlyList<ProductCategoryOptionModel> _categories = Array.Empty<ProductCategoryOptionModel>();
     private readonly List<CreateProductImageInputModel> _images = new();
 
     private bool _isLoading = true;
@@ -208,7 +224,14 @@
 
     protected override async Task OnInitializedAsync()
     {
+        var categoriesTask = ApiServices.GetProductCategoriesAsync();
         var result = await ApiServices.GetProductDetailAsync(ProductId);
+        var categoriesResult = await categoriesTask;
+        if (categoriesResult.IsSuccess && categoriesResult.Data is not null)
+        {
+            _categories = categoriesResult.Data.Categories;
+        }
+
         if (result.IsSuccess && result.Data is not null)
         {
             var p = result.Data.Product;
@@ -218,6 +241,7 @@
             {
                 ProductName = p.ProductName,
                 ProductCode = p.ProductCode ?? string.Empty,
+                CategoryId = p.CategoryId,
                 Description = p.Description,
                 BasePrice = p.BasePrice,
                 IsActive = p.IsActive
@@ -362,6 +386,7 @@
             ProductId = ProductId,
             ProductName = _form.ProductName.Trim(),
             ProductCode = _form.ProductCode.Trim().ToUpperInvariant(),
+            CategoryId = _form.CategoryId,
             Description = string.IsNullOrWhiteSpace(_form.Description) ? null : _form.Description.Trim(),
             BasePrice = _form.BasePrice,
             IsActive = _form.IsActive,
@@ -392,6 +417,8 @@
 
         [Range(0, double.MaxValue, ErrorMessage = "Base price cannot be negative.")]
         public decimal BasePrice { get; set; }
+
+        public int? CategoryId { get; set; }
 
         public string? Description { get; set; }
 

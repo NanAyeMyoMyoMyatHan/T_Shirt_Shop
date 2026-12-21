@@ -51,10 +51,26 @@ public sealed class CreateProductVariantInputModel
     public int StockQuantity { get; set; }
 }
 
+public sealed class GetProductCategoriesRequestModel
+{
+}
+
+public sealed class ProductCategoryOptionModel
+{
+    public int CategoryId { get; set; }
+    public string CategoryName { get; set; } = string.Empty;
+}
+
+public sealed class GetProductCategoriesResponseModel
+{
+    public IReadOnlyList<ProductCategoryOptionModel> Categories { get; set; } = Array.Empty<ProductCategoryOptionModel>();
+}
+
 public sealed class CreateProductRequestModel
 {
     public string ProductName { get; set; } = string.Empty;
     public string ProductCode { get; set; } = string.Empty;
+    public int? CategoryId { get; set; }
     public string? Description { get; set; }
     public decimal BasePrice { get; set; }
     public bool IsActive { get; set; } = true;
@@ -67,6 +83,7 @@ public sealed class UpdateProductRequestModel
     public int ProductId { get; set; }
     public string ProductName { get; set; } = string.Empty;
     public string ProductCode { get; set; } = string.Empty;
+    public int? CategoryId { get; set; }
     public string? Description { get; set; }
     public decimal BasePrice { get; set; }
     public bool IsActive { get; set; }
@@ -116,6 +133,8 @@ public sealed class CheckProductNameWarningResponseModel
 public class ProductResponseModel
 {
     public int ProductId { get; set; }
+    public int? CategoryId { get; set; }
+    public string? CategoryName { get; set; }
     public string ProductName { get; set; } = string.Empty;
     public string? ProductCode { get; set; }
     public string? Description { get; set; }

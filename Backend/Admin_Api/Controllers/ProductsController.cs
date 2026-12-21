@@ -29,6 +29,16 @@ public sealed class ProductsController : ControllerBase
     }
 
     [Permission("PRODUCT_VIEW")]
+    [HttpGet("categories")]
+    public async Task<IActionResult> GetCategories(
+        [FromQuery] GetProductCategoriesRequestModel request,
+        CancellationToken cancellationToken)
+    {
+        var result = await _productService.GetCategoriesAsync(cancellationToken);
+        return this.ToActionResult(result);
+    }
+
+    [Permission("PRODUCT_VIEW")]
     [HttpGet("summary")]
     public async Task<IActionResult> GetSummary(
         [FromQuery] GetProductListSummaryRequestModel request,

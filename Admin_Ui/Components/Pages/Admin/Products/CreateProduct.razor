@@ -75,7 +75,21 @@
                             <ValidationMessage For="() => _form.ProductCode" class="everyday-validation" />
                         </div>
 
-                        <div class="col-md-6">
+                        <div class="col-md-4">
+                            <label class="form-label everyday-label" for="prodCategoryInput">Category</label>
+                            <InputSelect id="prodCategoryInput"
+                                         class="form-select everyday-input"
+                                         @bind-Value="_form.CategoryId"
+                                         disabled="@_isSaving">
+                                <option value="">Select category</option>
+                                @foreach (var category in _categories)
+                                {
+                                    <option value="@category.CategoryId">@category.CategoryName</option>
+                                }
+                            </InputSelect>
+                        </div>
+
+                        <div class="col-md-4">
                             <label class="form-label everyday-label" for="prodPriceInput">Base Price (MMK)</label>
                             <InputNumber id="prodPriceInput"
                                          class="form-control everyday-input"
@@ -84,7 +98,7 @@
                             <ValidationMessage For="() => _form.BasePrice" class="everyday-validation" />
                         </div>
 
-                        <div class="col-md-6 d-flex align-items-end">
+                        <div class="col-md-4 d-flex align-items-end">
                             <div class="form-check mb-2">
                                 <InputCheckbox id="prodActiveCheck"
                                                class="form-check-input darker-border-checkbox"
@@ -287,6 +301,7 @@
     private readonly List<CreateProductImageInputModel> _images = new();
     private readonly List<DraftVariantRow> _variants = new();
 
+    private IReadOnlyList<ProductCategoryOptionModel> _categories = Array.Empty<ProductCategoryOptionModel>();
     private IReadOnlyList<ColorResponseModel> _colors = Array.Empty<ColorResponseModel>();
     private IReadOnlyList<SizeResponseModel> _sizes = Array.Empty<SizeResponseModel>();
     private HashSet<int> _selectedColorIds = new();
@@ -297,6 +312,15 @@
     private int? _duplicateProductId;
     private bool _isUploadingImages;
     private bool _isSaving;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await ApiServices.GetProductCategoriesAsync();
+        if (result.IsSuccess && result.Data is not null)
+        {
+            _categories = result.Data.Categories;
+        }
+    }
 
     private async Task CheckSimilarNamesAsync()
     {
@@ -461,6 +485,7 @@
         {
             ProductName = _form.ProductName.Trim(),
             ProductCode = _form.ProductCode.Trim().ToUpperInvariant(),
+            CategoryId = _form.CategoryId,
             Description = string.IsNullOrWhiteSpace(_form.Description) ? null : _form.Description.Trim(),
             BasePrice = _form.BasePrice,
             IsActive = _form.IsActive,
@@ -506,6 +531,8 @@
         public decimal BasePrice { get; set; }
 
         public string? Description { get; set; }
+
+        public int? CategoryId { get; set; }
 
         public bool IsActive { get; set; } = true;
     }

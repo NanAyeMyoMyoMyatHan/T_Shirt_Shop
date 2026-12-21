@@ -303,6 +303,18 @@ public sealed class ApiServices
     }
 
     // Products
+    public Task<Result<GetProductCategoriesResponseModel>> GetProductCategoriesAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return SendAsync<object, GetProductCategoriesResponseModel>(
+            HttpMethod.Get,
+            "api/admin/products/categories",
+            body: null,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
     public Task<Result<GetProductListSummaryResponseModel>> GetProductSummaryAsync(
         CancellationToken cancellationToken = default)
     {

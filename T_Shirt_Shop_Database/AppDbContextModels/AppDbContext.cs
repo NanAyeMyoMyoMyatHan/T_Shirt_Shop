@@ -15,6 +15,8 @@ public partial class AppDbContext : DbContext
 
     public virtual DbSet<TblCartItem> TblCartItems { get; set; }
 
+    public virtual DbSet<TblCategory> TblCategories { get; set; }
+
     public virtual DbSet<TblColor> TblColors { get; set; }
 
     public virtual DbSet<TblCustomerLoyaltyPoint> TblCustomerLoyaltyPoints { get; set; }
@@ -98,6 +100,26 @@ public partial class AppDbContext : DbContext
                 .HasForeignKey(d => d.VariantId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_CartItems_ProductVariants");
+        });
+
+        modelBuilder.Entity<TblCategory>(entity =>
+        {
+            entity.HasKey(e => e.CategoryId).HasName("PK_Categories");
+
+            entity.ToTable("tblCategory");
+
+            entity.HasIndex(e => e.CategoryName, "UX_Categories_Name_Active")
+                .IsUnique()
+                .HasFilter("([IsDeleted]=(0))");
+
+            entity.Property(e => e.CategoryName).HasMaxLength(100);
+            entity.Property(e => e.Description).HasMaxLength(250);
+            entity.Property(e => e.IsActive).HasDefaultValue(true);
+            entity.Property(e => e.CreatedAt).HasDefaultValueSql("(getutcdate())");
+
+            entity.HasOne(d => d.DeletedByNavigation).WithMany(p => p.TblCategories)
+                .HasForeignKey(d => d.DeletedBy)
+                .HasConstraintName("FK_Categories_DeletedBy");
         });
 
         modelBuilder.Entity<TblColor>(entity =>
@@ -275,6 +297,10 @@ public partial class AppDbContext : DbContext
             entity.HasOne(d => d.ArchivedByNavigation).WithMany(p => p.TblProductArchivedByNavigations)
                 .HasForeignKey(d => d.ArchivedBy)
                 .HasConstraintName("FK_Products_ArchivedBy");
+
+            entity.HasOne(d => d.Category).WithMany(p => p.TblProducts)
+                .HasForeignKey(d => d.CategoryId)
+                .HasConstraintName("FK_Products_Categories");
 
             entity.HasOne(d => d.DeletedByNavigation).WithMany(p => p.TblProductDeletedByNavigations)
                 .HasForeignKey(d => d.DeletedBy)

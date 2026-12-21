@@ -11,6 +11,7 @@ namespace Admin_Domain.Features.Admin.Product;
 
 public interface IProductService
 {
+    Task<Result<GetProductCategoriesResponseModel>> GetCategoriesAsync(CancellationToken cancellationToken = default);
     Task<Result<GetProductListSummaryResponseModel>> GetSummaryAsync(CancellationToken cancellationToken = default);
     Task<Result<GetProductsPagedListResponseModel>> GetPagedListAsync(GetProductsPagedListRequestModel request, CancellationToken cancellationToken = default);
     Task<Result<GetProductDetailResponseModel>> GetDetailAsync(GetProductRequestModel request, CancellationToken cancellationToken = default);
@@ -38,6 +39,33 @@ public sealed class ProductService : IProductService
         _database = database;
         _validationPolicy = validationPolicy;
         _logger = logger;
+    }
+
+    public async Task<Result<GetProductCategoriesResponseModel>> GetCategoriesAsync(
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var categories = await _database.TblCategories
+                .AsNoTracking()
+                .Where(c => c.IsActive && !c.IsDeleted)
+                .OrderBy(c => c.CategoryId)
+                .Select(c => new ProductCategoryOptionModel
+                {
+                    CategoryId = c.CategoryId,
+                    CategoryName = c.CategoryName
+                })
+                .ToListAsync(cancellationToken);
+
+            return Result<GetProductCategoriesResponseModel>.Success(
+                new GetProductCategoriesResponseModel { Categories = categories },
+                "Categories loaded.");
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "[Admin_Domain] GetCategoriesAsync => Failed loading product categories.");
+            return Result<GetProductCategoriesResponseModel>.SystemError("Could not load product categories.");
+        }
     }
 
     public async Task<Result<GetProductListSummaryResponseModel>> GetSummaryAsync(CancellationToken cancellationToken = default)
@@ -291,6 +319,7 @@ public sealed class ProductService : IProductService
             {
                 ProductName = request.ProductName.Trim(),
                 ProductCode = normalizedCode,
+                CategoryId = request.CategoryId,
                 Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim(),
                 BasePrice = request.BasePrice,
                 IsActive = request.IsActive,
@@ -433,6 +462,7 @@ public sealed class ProductService : IProductService
             var nowUtc = DateTime.UtcNow;
             product.ProductName = request.ProductName.Trim();
             product.ProductCode = normalizedCode;
+            product.CategoryId = request.CategoryId;
             product.Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim();
             product.BasePrice = request.BasePrice;
             product.IsActive = request.IsActive;
@@ -714,6 +744,7 @@ public sealed class ProductService : IProductService
         return new ProductResponseModel
         {
             ProductId = product.ProductId,
+            CategoryId = product.CategoryId,
             ProductName = product.ProductName,
             ProductCode = product.ProductCode,
             Description = product.Description,

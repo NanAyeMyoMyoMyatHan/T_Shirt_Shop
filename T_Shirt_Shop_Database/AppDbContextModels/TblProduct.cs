@@ -33,6 +33,10 @@ public partial class TblProduct
 
     public int? ArchivedBy { get; set; }
 
+    public int? CategoryId { get; set; }
+
+    public virtual TblCategory? Category { get; set; }
+
     public virtual TblUser? ArchivedByNavigation { get; set; }
 
     public virtual TblUser? DeletedByNavigation { get; set; }
