@@ -480,12 +480,17 @@ public sealed class LoyaltyPointService : ILoyaltyPointService
             using var response = await client.SendAsync(message, cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
+                var errorBody = await response.Content.ReadAsStringAsync(cancellationToken);
                 _logger.LogWarning(
-                    "[Admin_Domain] {CallerMethod} => Loyalty API returned error. Path={Path}, StatusCode={StatusCode}",
+                    "[Admin_Domain] {CallerMethod} => Loyalty API returned error. Path={Path}, StatusCode={StatusCode}, Body={Body}",
                     callerMethod,
                     relativePath,
-                    (int)response.StatusCode);
-                return Result<TResponse>.SystemError("Loyalty service request failed.");
+                    (int)response.StatusCode,
+                    errorBody);
+                return Result<TResponse>.SystemError(
+                    string.IsNullOrWhiteSpace(errorBody)
+                        ? "Loyalty service request failed."
+                        : errorBody);
             }
 
             var data = await response.Content.ReadFromJsonAsync<TResponse>(cancellationToken: cancellationToken);
