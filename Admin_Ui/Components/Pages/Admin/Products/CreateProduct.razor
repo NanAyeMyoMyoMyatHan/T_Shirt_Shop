@@ -177,26 +177,46 @@
 
             <div class="col-12 col-lg-5">
                 <div class="everyday-card p-4 mb-4">
-                    <h2 class="h5 fw-semibold mb-3">Section C &amp; D — Colors &amp; Sizes</h2>
+                    <h2 class="h5 fw-semibold mb-3">Section C &amp; D — Add Variant</h2>
 
                     <div class="mb-4">
                         <ColorSelector Colors="_colors"
                                        ColorsChanged="c => _colors = c"
                                        SelectedColorIds="_selectedColorIds"
                                        SelectedColorIdsChanged="HandleSelectedColorsChanged"
+                                       SingleSelect="true"
                                        AllowCreate="true"
                                        IsDisabled="_isSaving" />
                     </div>
 
-                    <div>
+                    <div class="mb-4">
                         <SizeSelector Sizes="_sizes"
                                       SizesChanged="s => _sizes = s"
                                       SelectedSizeIds="_selectedSizeIds"
                                       SelectedSizeIdsChanged="HandleSelectedSizesChanged"
-                                      ShowQuantityPerSize="true"
-                                      SizeQuantities="_sizeQuantities"
-                                      SizeQuantitiesChanged="HandleSizeQuantitiesChanged"
+                                      SingleSelect="true"
+                                      ShowQuantityPerSize="false"
                                       IsDisabled="_isSaving" />
+                    </div>
+
+                    <div class="row g-2 align-items-end">
+                        <div class="col-6">
+                            <label class="form-label everyday-label" for="variantStockInput">Initial Stock (Count)</label>
+                            <input id="variantStockInput"
+                                   type="number"
+                                   min="0"
+                                   class="form-control everyday-input"
+                                   @bind="_variantStockQty"
+                                   disabled="@_isSaving" />
+                        </div>
+                        <div class="col-6">
+                            <button type="button"
+                                    class="btn everyday-btn-accent w-100"
+                                    disabled="@(_isSaving || _selectedColorIds.Count == 0 || _selectedSizeIds.Count == 0)"
+                                    @onclick="AddSingleVariant">
+                                + Add Variant
+                            </button>
+                        </div>
                     </div>
                 </div>
 
@@ -206,7 +226,7 @@
                         <span class="badge everyday-role-badge">@_variants.Count variants</span>
                     </div>
                     <p class="small text-muted mb-3">
-                        Select colors and sizes above — variants update automatically below. Review and save when ready.
+                        Select one color, one size, and stock count, then click "+ Add Variant". Repeat for additional variants and save when ready.
                     </p>
                     <div class="d-flex gap-2">
                         <button type="submit"
@@ -226,7 +246,7 @@
                     @if (_variants.Count == 0)
                     {
                         <p class="text-muted mb-0">
-                            Select one or more colors and sizes above to create variants automatically.
+                            Select a color, a size, and enter a stock count above, then click "+ Add Variant".
                         </p>
                     }
                     else
@@ -306,7 +326,7 @@
     private IReadOnlyList<SizeResponseModel> _sizes = Array.Empty<SizeResponseModel>();
     private HashSet<int> _selectedColorIds = new();
     private HashSet<int> _selectedSizeIds = new();
-    private Dictionary<int, int> _sizeQuantities = new();
+    private int _variantStockQty;
 
     private IReadOnlyList<SimilarProductMatchModel> _similarMatches = Array.Empty<SimilarProductMatchModel>();
     private int? _duplicateProductId;
@@ -413,67 +433,61 @@
     private void HandleSelectedColorsChanged(HashSet<int> selected)
     {
         _selectedColorIds = selected;
-        SyncVariants(applySizeQuantity: false);
     }
 
     private void HandleSelectedSizesChanged(HashSet<int> selected)
     {
         _selectedSizeIds = selected;
-        SyncVariants(applySizeQuantity: false);
     }
 
-    private void HandleSizeQuantitiesChanged(Dictionary<int, int> quantities)
+    private void AddSingleVariant()
     {
-        _sizeQuantities = quantities;
-        SyncVariants(applySizeQuantity: true);
-    }
+        if (_selectedColorIds.Count == 0 || _selectedSizeIds.Count == 0)
+        {
+            Notifications.ShowWarning("Please select a color and a size.");
+            return;
+        }
 
-    private void SyncVariants(bool applySizeQuantity)
-    {
+        var colorId = _selectedColorIds.First();
+        var sizeId = _selectedSizeIds.First();
+
+        if (_variants.Any(v => v.ColorId == colorId && v.SizeId == sizeId))
+        {
+            Notifications.ShowWarning("This color and size combination is already in the variants list.");
+            return;
+        }
+
+        var color = _colors.FirstOrDefault(c => c.ColorId == colorId);
+        var size = _sizes.FirstOrDefault(s => s.SizeId == sizeId);
+        if (color is null || size is null)
+        {
+            return;
+        }
+
         var baseCode = string.IsNullOrWhiteSpace(_form.ProductCode)
             ? "EVD"
             : _form.ProductCode.Trim().ToUpperInvariant();
 
-        // Remove combinations that were deselected
-        _variants.RemoveAll(v => !_selectedColorIds.Contains(v.ColorId) || !_selectedSizeIds.Contains(v.SizeId));
-
-        var existingMap = _variants.ToDictionary(v => (v.ColorId, v.SizeId));
-
-        foreach (var color in _colors.Where(c => _selectedColorIds.Contains(c.ColorId)))
+        var colorToken = new string(color.ColorName.Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();
+        if (colorToken.Length > 4)
         {
-            foreach (var size in _sizes.Where(s => _selectedSizeIds.Contains(s.SizeId)))
-            {
-                var sizeQty = _sizeQuantities.TryGetValue(size.SizeId, out var q) ? q : 0;
-
-                if (existingMap.TryGetValue((color.ColorId, size.SizeId), out var existingRow))
-                {
-                    if (applySizeQuantity)
-                    {
-                        existingRow.StockQuantity = sizeQty;
-                    }
-
-                    continue;
-                }
-
-                var colorToken = new string(color.ColorName.Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();
-                if (colorToken.Length > 4)
-                {
-                    colorToken = colorToken[..4];
-                }
-
-                _variants.Add(new DraftVariantRow
-                {
-                    ColorId = color.ColorId,
-                    ColorName = color.ColorName,
-                    ColorCode = color.ColorCode,
-                    SizeId = size.SizeId,
-                    SizeName = size.SizeName,
-                    Sku = $"{baseCode}-{colorToken}-{size.SizeName.ToUpperInvariant()}",
-                    Price = _form.BasePrice,
-                    StockQuantity = sizeQty
-                });
-            }
+            colorToken = colorToken[..4];
         }
+
+        _variants.Add(new DraftVariantRow
+        {
+            ColorId = color.ColorId,
+            ColorName = color.ColorName,
+            ColorCode = color.ColorCode,
+            SizeId = size.SizeId,
+            SizeName = size.SizeName,
+            Sku = $"{baseCode}-{colorToken}-{size.SizeName.ToUpperInvariant()}",
+            Price = _form.BasePrice,
+            StockQuantity = Math.Max(0, _variantStockQty)
+        });
+
+        _selectedSizeIds = new HashSet<int>();
+        _variantStockQty = 0;
     }
 
     private async Task HandleCreateProductAsync()

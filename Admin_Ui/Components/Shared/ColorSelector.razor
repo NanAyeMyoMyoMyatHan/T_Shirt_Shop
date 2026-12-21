@@ -136,6 +136,9 @@
     public bool AllowCreate { get; set; } = true;
 
     [Parameter]
+    public bool SingleSelect { get; set; }
+
+    [Parameter]
     public bool IsDisabled { get; set; }
 
     private bool _isLoading;
@@ -178,10 +181,20 @@
             return;
         }
 
-        var updated = new HashSet<int>(SelectedColorIds);
-        if (!updated.Add(colorId))
+        HashSet<int> updated;
+        if (SingleSelect)
         {
-            updated.Remove(colorId);
+            updated = SelectedColorIds.Contains(colorId)
+                ? new HashSet<int>()
+                : new HashSet<int> { colorId };
+        }
+        else
+        {
+            updated = new HashSet<int>(SelectedColorIds);
+            if (!updated.Add(colorId))
+            {
+                updated.Remove(colorId);
+            }
         }
 
         SelectedColorIds = updated;

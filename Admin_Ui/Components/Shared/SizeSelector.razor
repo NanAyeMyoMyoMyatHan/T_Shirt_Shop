@@ -70,6 +70,9 @@
     public EventCallback<Dictionary<int, int>> SizeQuantitiesChanged { get; set; }
 
     [Parameter]
+    public bool SingleSelect { get; set; }
+
+    [Parameter]
     public bool IsDisabled { get; set; }
 
     private bool _isLoading;
@@ -109,17 +112,35 @@
             return;
         }
 
-        var updated = new HashSet<int>(SelectedSizeIds);
+        HashSet<int> updated;
         var updatedQty = new Dictionary<int, int>(SizeQuantities);
 
-        if (!updated.Add(sizeId))
+        if (SingleSelect)
         {
-            updated.Remove(sizeId);
-            updatedQty.Remove(sizeId);
+            if (SelectedSizeIds.Contains(sizeId))
+            {
+                updated = new HashSet<int>();
+                updatedQty.Remove(sizeId);
+            }
+            else
+            {
+                updated = new HashSet<int> { sizeId };
+                updatedQty.Clear();
+                updatedQty[sizeId] = SizeQuantities.TryGetValue(sizeId, out var existingQty) ? existingQty : 0;
+            }
         }
-        else if (!updatedQty.ContainsKey(sizeId))
+        else
         {
-            updatedQty[sizeId] = 0;
+            updated = new HashSet<int>(SelectedSizeIds);
+            if (!updated.Add(sizeId))
+            {
+                updated.Remove(sizeId);
+                updatedQty.Remove(sizeId);
+            }
+            else if (!updatedQty.ContainsKey(sizeId))
+            {
+                updatedQty[sizeId] = 0;
+            }
         }
 
         SelectedSizeIds = updated;

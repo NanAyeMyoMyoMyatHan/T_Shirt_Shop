@@ -377,7 +377,7 @@
 @* Add Variants Modal *@
 <AppModal IsOpen="_isAddVariantsOpen"
           Title="Add Product Variants"
-          Subtitle="Select new color and size combinations to add without modifying existing variants."
+          Subtitle="Select one color, one size, and stock count, then click '+ Add Variant'."
           Size="AppModalSize.Large"
           IsBusy="_isSavingVariants"
           OnClose="() => { if (!_isSavingVariants) _isAddVariantsOpen = false; }">
@@ -388,6 +388,7 @@
                                ColorsChanged="c => _colors = c"
                                SelectedColorIds="_addColorIds"
                                SelectedColorIdsChanged="HandleAddColorsChanged"
+                               SingleSelect="true"
                                AllowCreate="true"
                                IsDisabled="_isSavingVariants" />
             </div>
@@ -396,10 +397,29 @@
                               SizesChanged="s => _sizes = s"
                               SelectedSizeIds="_addSizeIds"
                               SelectedSizeIdsChanged="HandleAddSizesChanged"
-                              ShowQuantityPerSize="true"
-                              SizeQuantities="_addSizeQuantities"
-                              SizeQuantitiesChanged="HandleAddSizeQuantitiesChanged"
+                              SingleSelect="true"
+                              ShowQuantityPerSize="false"
                               IsDisabled="_isSavingVariants" />
+            </div>
+        </div>
+
+        <div class="row g-2 align-items-end mb-3">
+            <div class="col-6 col-sm-4">
+                <label class="form-label everyday-label" for="modalVariantStockInput">Initial Stock (Count)</label>
+                <input id="modalVariantStockInput"
+                       type="number"
+                       min="0"
+                       class="form-control everyday-input"
+                       @bind="_addVariantStockQty"
+                       disabled="@_isSavingVariants" />
+            </div>
+            <div class="col-6 col-sm-4">
+                <button type="button"
+                        class="btn everyday-btn-accent w-100"
+                        disabled="@(_isSavingVariants || _addColorIds.Count == 0 || _addSizeIds.Count == 0)"
+                        @onclick="AddSingleVariantDraft">
+                    + Add Variant
+                </button>
             </div>
         </div>
 
@@ -578,7 +598,7 @@
     private bool _isSavingVariants;
     private HashSet<int> _addColorIds = new();
     private HashSet<int> _addSizeIds = new();
-    private Dictionary<int, int> _addSizeQuantities = new();
+    private int _addVariantStockQty;
     private readonly List<DraftVariant> _newVariantDrafts = new();
 
     private ProductVariantDetailModel? _editingVariant;
@@ -674,7 +694,7 @@
     {
         _addColorIds.Clear();
         _addSizeIds.Clear();
-        _addSizeQuantities.Clear();
+        _addVariantStockQty = 0;
         _newVariantDrafts.Clear();
         _isAddVariantsOpen = true;
         await EnsureColorsAndSizesAsync();
@@ -683,65 +703,59 @@
     private void HandleAddColorsChanged(HashSet<int> selected)
     {
         _addColorIds = selected;
-        SyncNewVariantDrafts(applySizeQuantity: false);
     }
 
     private void HandleAddSizesChanged(HashSet<int> selected)
     {
         _addSizeIds = selected;
-        SyncNewVariantDrafts(applySizeQuantity: false);
     }
 
-    private void HandleAddSizeQuantitiesChanged(Dictionary<int, int> quantities)
-    {
-        _addSizeQuantities = quantities;
-        SyncNewVariantDrafts(applySizeQuantity: true);
-    }
-
-    private void SyncNewVariantDrafts(bool applySizeQuantity)
+    private void AddSingleVariantDraft()
     {
         if (_detail is null) return;
 
-        var existingCombos = _detail.Variants.Select(v => (v.ColorId, v.SizeId)).ToHashSet();
-        _newVariantDrafts.RemoveAll(d => !_addColorIds.Contains(d.ColorId) || !_addSizeIds.Contains(d.SizeId));
-
-        var draftMap = _newVariantDrafts.ToDictionary(d => (d.ColorId, d.SizeId));
-        var baseCode = string.IsNullOrWhiteSpace(_detail.Product.ProductCode) ? "EVD" : _detail.Product.ProductCode;
-
-        foreach (var color in _colors.Where(c => _addColorIds.Contains(c.ColorId)))
+        if (_addColorIds.Count == 0 || _addSizeIds.Count == 0)
         {
-            foreach (var size in _sizes.Where(s => _addSizeIds.Contains(s.SizeId)))
-            {
-                if (existingCombos.Contains((color.ColorId, size.SizeId)))
-                {
-                    continue;
-                }
-
-                var sizeQty = _addSizeQuantities.TryGetValue(size.SizeId, out var q) ? q : 0;
-                if (draftMap.TryGetValue((color.ColorId, size.SizeId), out var existingDraft))
-                {
-                    if (applySizeQuantity)
-                    {
-                        existingDraft.StockQuantity = sizeQty;
-                    }
-                    continue;
-                }
-
-                var token = new string(color.ColorName.Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();
-                if (token.Length > 4) token = token[..4];
-
-                _newVariantDrafts.Add(new DraftVariant
-                {
-                    ColorId = color.ColorId,
-                    ColorName = color.ColorName,
-                    SizeId = size.SizeId,
-                    SizeName = size.SizeName,
-                    Sku = $"{baseCode}-{token}-{size.SizeName.ToUpperInvariant()}",
-                    Price = _detail.Product.BasePrice,
-                    StockQuantity = sizeQty
-                });
-            }
+            Notifications.ShowWarning("Please select a color and a size.");
+            return;
         }
+
+        var colorId = _addColorIds.First();
+        var sizeId = _addSizeIds.First();
+
+        if (_detail.Variants.Any(v => v.ColorId == colorId && v.SizeId == sizeId))
+        {
+            Notifications.ShowWarning("This color and size combination already exists on this product.");
+            return;
+        }
+
+        if (_newVariantDrafts.Any(d => d.ColorId == colorId && d.SizeId == sizeId))
+        {
+            Notifications.ShowWarning("This color and size combination is already queued below.");
+            return;
+        }
+
+        var color = _colors.FirstOrDefault(c => c.ColorId == colorId);
+        var size = _sizes.FirstOrDefault(s => s.SizeId == sizeId);
+        if (color is null || size is null) return;
+
+        var baseCode = string.IsNullOrWhiteSpace(_detail.Product.ProductCode) ? "EVD" : _detail.Product.ProductCode;
+        var token = new string(color.ColorName.Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();
+        if (token.Length > 4) token = token[..4];
+
+        _newVariantDrafts.Add(new DraftVariant
+        {
+            ColorId = color.ColorId,
+            ColorName = color.ColorName,
+            SizeId = size.SizeId,
+            SizeName = size.SizeName,
+            Sku = $"{baseCode}-{token}-{size.SizeName.ToUpperInvariant()}",
+            Price = _detail.Product.BasePrice,
+            StockQuantity = Math.Max(0, _addVariantStockQty)
+        });
+
+        _addSizeIds = new HashSet<int>();
+        _addVariantStockQty = 0;
     }
 
     private async Task SaveNewVariantsAsync()
