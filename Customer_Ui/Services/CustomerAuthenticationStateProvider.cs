@@ -8,6 +8,7 @@ namespace Customer_Ui.Services;
 public sealed class CustomerAuthenticationStateProvider : RevalidatingServerAuthenticationStateProvider
 {
     public const string SessionIdClaimType = "sid";
+    public const string ProfileImageClaimType = "profile_image_url";
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly CustomerAuthSessionStore _sessionStore;
@@ -74,6 +75,19 @@ public sealed class CustomerAuthenticationStateProvider : RevalidatingServerAuth
         return true;
     }
 
+    public void NotifyProfileUpdated(Customer_Model.Features.Auth.CustomerUserInfoModel customer)
+    {
+        var session = _sessionStore.GetSession(_sessionAccessor.SessionId);
+        if (session is null)
+        {
+            return;
+        }
+
+        _sessionStore.UpdateCustomer(session.SessionId, customer);
+        var updatedPrincipal = BuildPrincipal(session);
+        NotifyAuthenticationStateChanged(Task.FromResult(new AuthenticationState(updatedPrincipal)));
+    }
+
     public static ClaimsPrincipal BuildPrincipal(CustomerAuthSession session)
     {
         var claims = new List<Claim>
@@ -85,6 +99,11 @@ public sealed class CustomerAuthenticationStateProvider : RevalidatingServerAuth
             new(ClaimTypes.Email, session.Customer.Email),
             new(ClaimTypes.Role, session.Customer.Role)
         };
+
+        if (!string.IsNullOrWhiteSpace(session.Customer.ProfileImageUrl))
+        {
+            claims.Add(new Claim(ProfileImageClaimType, session.Customer.ProfileImageUrl));
+        }
 
         var identity = new ClaimsIdentity(claims, "CustomerCookie");
         return new ClaimsPrincipal(identity);

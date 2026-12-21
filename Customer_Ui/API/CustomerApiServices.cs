@@ -89,6 +89,46 @@ public sealed class CustomerApiServices
         SendAsync<ChangeCustomerPasswordRequestModel, ChangeCustomerPasswordResponseModel>(
             HttpMethod.Post, "api/auth/change-password", request, requiresAuth: true, null, cancellationToken);
 
+    public async Task<Result<UploadCustomerProfilePhotoResponseModel>> UploadProfilePhotoAsync(
+        Stream fileStream,
+        string fileName,
+        string contentType,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var session = _sessionStore.GetSession(_sessionAccessor.SessionId);
+            if (session is null || string.IsNullOrWhiteSpace(session.AccessToken))
+            {
+                return Result<UploadCustomerProfilePhotoResponseModel>.UnauthorizedError("Please sign in to continue.");
+            }
+
+            var client = _httpClientFactory.CreateClient(ApiClientName);
+            using var formContent = new MultipartFormDataContent();
+            using var streamContent = new StreamContent(fileStream);
+            streamContent.Headers.ContentType = new MediaTypeHeaderValue(
+                string.IsNullOrWhiteSpace(contentType) ? "application/octet-stream" : contentType);
+            formContent.Add(streamContent, "Photo", fileName);
+
+            using var requestMessage = new HttpRequestMessage(HttpMethod.Post, "api/auth/profile-photo")
+            {
+                Content = formContent
+            };
+            requestMessage.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.AccessToken);
+
+            using var response = await client.SendAsync(requestMessage, cancellationToken);
+            var parsed = await response.Content.ReadFromJsonAsync<Result<UploadCustomerProfilePhotoResponseModel>>(
+                cancellationToken: cancellationToken);
+
+            return parsed ?? Result<UploadCustomerProfilePhotoResponseModel>.Error("Unable to upload profile photo.");
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "[Customer_Ui] UploadProfilePhotoAsync => Failed uploading profile photo.");
+            return Result<UploadCustomerProfilePhotoResponseModel>.SystemError("Unable to upload profile photo right now.");
+        }
+    }
+
     // Catalog
     public Task<Result<GetCustomerProductsResponseModel>> GetProductsAsync(
         GetCustomerProductsRequestModel request,
@@ -103,6 +143,11 @@ public sealed class CustomerApiServices
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
             query.Add($"search={Uri.EscapeDataString(request.Search.Trim())}");
+        }
+
+        if (request.CategoryId.HasValue && request.CategoryId.Value > 0)
+        {
+            query.Add($"categoryId={request.CategoryId.Value}");
         }
 
         if (request.ColorId.HasValue && request.ColorId.Value > 0)

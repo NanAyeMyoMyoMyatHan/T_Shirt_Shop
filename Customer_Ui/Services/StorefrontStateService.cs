@@ -5,9 +5,10 @@ namespace Customer_Ui.Services;
 
 public sealed class StorefrontStateService
 {
-    private const string WishlistStorageKey = "teelove.wishlist.v1";
+    private const string WishlistStoragePrefix = "teelove.wishlist.v1";
 
     private readonly HashSet<int> _wishlistIds = new();
+    private string _activeStorageKey = $"{WishlistStoragePrefix}.guest";
     private bool _wishlistLoaded;
 
     public int CartCount { get; private set; }
@@ -22,6 +23,23 @@ public sealed class StorefrontStateService
         OnChange?.Invoke();
     }
 
+    public void SetCustomerScope(int? userId)
+    {
+        var nextKey = userId.HasValue && userId.Value > 0
+            ? $"{WishlistStoragePrefix}.user.{userId.Value}"
+            : $"{WishlistStoragePrefix}.guest";
+
+        if (string.Equals(_activeStorageKey, nextKey, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _activeStorageKey = nextKey;
+        _wishlistIds.Clear();
+        _wishlistLoaded = false;
+        OnChange?.Invoke();
+    }
+
     public bool IsWishlisted(int productId) => _wishlistIds.Contains(productId);
 
     public async Task EnsureWishlistLoadedAsync(IJSRuntime jsRuntime)
@@ -33,7 +51,7 @@ public sealed class StorefrontStateService
 
         try
         {
-            var json = await jsRuntime.InvokeAsync<string?>("localStorage.getItem", WishlistStorageKey);
+            var json = await jsRuntime.InvokeAsync<string?>("localStorage.getItem", _activeStorageKey);
             if (!string.IsNullOrWhiteSpace(json))
             {
                 var ids = JsonSerializer.Deserialize<List<int>>(json);
@@ -75,7 +93,7 @@ public sealed class StorefrontStateService
         try
         {
             var json = JsonSerializer.Serialize(_wishlistIds.ToArray());
-            await jsRuntime.InvokeVoidAsync("localStorage.setItem", WishlistStorageKey, json);
+            await jsRuntime.InvokeVoidAsync("localStorage.setItem", _activeStorageKey, json);
         }
         catch
         {

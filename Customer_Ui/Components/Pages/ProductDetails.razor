@@ -26,47 +26,86 @@ else
         <a href="/">Home</a> / <a href="/shop">Shop</a> / <span style="color: var(--tl-text-secondary);">@_product.ProductName</span>
     </nav>
 
-    <div class="row g-4 mb-5">
-        <!-- Left: Image Gallery -->
+    <div class="row g-4 mb-5 align-items-stretch">
+        <!-- Left: Vertical Thumbnails + Image Carousel -->
         <div class="col-12 col-lg-6">
-            <div class="tl-card p-3 mb-3">
-                @if (!string.IsNullOrWhiteSpace(_activeImageUrl))
-                {
-                    <img src="@ApiServices.ResolveAssetUrl(_activeImageUrl)"
-                         alt="@_product.ProductName"
-                         class="img-fluid rounded-4 w-100"
-                         style="aspect-ratio: 4/5; object-fit: cover;" />
-                }
-                else
-                {
-                    <div class="rounded-4 d-flex align-items-center justify-content-center py-5" style="background-color: var(--tl-bg-secondary); aspect-ratio: 4/5;">
-                        <span class="display-1">👕</span>
-                    </div>
-                }
-            </div>
-
-            @if (_product.Images.Count > 1)
-            {
-                <div class="d-flex gap-2 overflow-auto pb-1">
-                    @foreach (var img in _product.Images)
+            <div class="tl-card p-3 h-100">
+                <div class="tl-gallery-layout">
+                    @if (_product.Images.Count > 1)
                     {
-                        <button type="button"
-                                class="p-0 border rounded-3 overflow-hidden bg-white"
-                                style="width: 72px; height: 88px; border-color: @(img.ImageUrl == _activeImageUrl ? "var(--tl-brown-dark)" : "var(--tl-border)") !important;"
-                                @onclick="() => _activeImageUrl = img.ImageUrl">
-                            <img src="@ApiServices.ResolveAssetUrl(img.ImageUrl)"
-                                 alt="@_product.ProductName"
-                                 class="w-100 h-100"
-                                 style="object-fit: cover;" />
-                        </button>
+                        <div class="tl-gallery-thumbs" role="tablist" aria-label="Product thumbnails">
+                            @for (var i = 0; i < _product.Images.Count; i++)
+                            {
+                                var thumbIndex = i;
+                                var img = _product.Images[i];
+                                <button type="button"
+                                        class="tl-gallery-thumb-btn @(thumbIndex == _activeImageIndex ? "active" : string.Empty)"
+                                        @onclick="() => SelectImage(thumbIndex)"
+                                        aria-label="View image @(thumbIndex + 1)">
+                                    <img src="@ApiServices.ResolveAssetUrl(img.ImageUrl)"
+                                         alt="@_product.ProductName"
+                                         class="w-100 h-100"
+                                         style="object-fit: cover;" />
+                                </button>
+                            }
+                        </div>
                     }
+
+                    <div class="tl-carousel-wrap">
+                        @if (!string.IsNullOrWhiteSpace(ActiveImageUrl))
+                        {
+                            <img src="@ApiServices.ResolveAssetUrl(ActiveImageUrl)"
+                                 alt="@_product.ProductName"
+                                 class="tl-carousel-img" />
+                        }
+                        else
+                        {
+                            <div class="d-flex align-items-center justify-content-center w-100 h-100">
+                                <span class="display-1">👕</span>
+                            </div>
+                        }
+
+                        @if (_product.Images.Count > 0)
+                        {
+                            <span class="tl-carousel-counter">@(_activeImageIndex + 1) / @_product.Images.Count</span>
+                        }
+
+                        @if (_product.Images.Count > 1)
+                        {
+                            <button type="button"
+                                    class="tl-carousel-btn prev"
+                                    @onclick="PreviousImage"
+                                    aria-label="Previous image">
+                                &#8249;
+                            </button>
+                            <button type="button"
+                                    class="tl-carousel-btn next"
+                                    @onclick="NextImage"
+                                    aria-label="Next image">
+                                &#8250;
+                            </button>
+                        }
+
+                        @if (!string.IsNullOrWhiteSpace(ActiveImageUrl))
+                        {
+                            <button type="button"
+                                    class="tl-carousel-expand"
+                                    @onclick="() => _showImageZoom = true"
+                                    title="Zoom image"
+                                    aria-label="Zoom image">
+                                <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                                    <path fill-rule="evenodd" d="M5.828 10.172a.5.5 0 0 0-.707 0l-4.096 4.096V11.5a.5.5 0 0 0-1 0v3.975a.5.5 0 0 0 .5.5H4.5a.5.5 0 0 0 0-1H1.732l4.096-4.096a.5.5 0 0 0 0-.707zm4.344-4.344a.5.5 0 0 0 .707 0l4.096-4.096V4.5a.5.5 0 1 0 1 0V.525a.5.5 0 0 0-.5-.5H11.5a.5.5 0 0 0 0 1h2.768l-4.096 4.096a.5.5 0 0 0 0 .707z" />
+                                </svg>
+                            </button>
+                        }
+                    </div>
                 </div>
-            }
+            </div>
         </div>
 
-        <!-- Right: Product Info & Variant Selection -->
+        <!-- Right: Product Info & Multi-Size Selection -->
         <div class="col-12 col-lg-6">
-            <div class="tl-card p-4">
+            <div class="tl-card p-4 h-100 d-flex flex-column">
                 <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
                     <h1 class="h3 fw-semibold mb-0">@_product.ProductName</h1>
                     <button type="button"
@@ -78,7 +117,7 @@ else
 
                 <div class="d-flex align-items-center gap-3 mb-3">
                     <span class="fs-4 fw-bold" style="color: var(--tl-brown-primary);">
-                        @DisplayPrice.ToString("N0") MMK
+                        @DisplayUnitPrice.ToString("N0") MMK
                     </span>
                     <span class="small" style="color: var(--tl-terracotta);">★★★★★ (5.0)</span>
                 </div>
@@ -88,7 +127,7 @@ else
                 </p>
 
                 <!-- Color Selector -->
-                <div class="mb-3">
+                <div class="mb-4">
                     <div class="tl-label">
                         Color: <span class="fw-normal" style="color: var(--tl-text-secondary);">@(SelectedColorName ?? "Select a color")</span>
                     </div>
@@ -96,89 +135,116 @@ else
                         @foreach (var color in _product.Colors)
                         {
                             var isSelected = _selectedColorId == color.ColorId;
+                            var colorQty = GetQuantityForColor(color.ColorId);
                             <button type="button"
-                                    class="tl-swatch-btn @(isSelected ? "selected" : "")"
+                                    class="tl-swatch-btn position-relative @(isSelected ? "selected" : "")"
                                     title="@color.ColorName"
                                     @onclick="() => SelectColor(color.ColorId)">
                                 <span class="w-100 h-100 rounded-circle d-block"
                                       style="background-color: @(string.IsNullOrWhiteSpace(color.ColorCode) ? "#EAD8C5" : color.ColorCode);"></span>
+                                @if (colorQty > 0)
+                                {
+                                    <span class="tl-badge-count" style="top: -6px; right: -6px;">@colorQty</span>
+                                }
                             </button>
                         }
                     </div>
                 </div>
 
-                <!-- Size Selector -->
-                <div class="mb-3">
-                    <div class="d-flex justify-content-between align-items-center mb-1">
-                        <span class="tl-label mb-0">Size:</span>
+                <!-- Multi-Size & Quantity Selector -->
+                <div class="mb-4">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="tl-label mb-0">Sizes &amp; Quantities (you can choose multiple sizes):</span>
                         <button type="button" class="btn btn-link btn-sm p-0 small" @onclick="() => _showSizeGuide = true">
                             Size Guide
                         </button>
                     </div>
-                    <div class="d-flex flex-wrap gap-2">
+
+                    <div class="tl-size-qty-grid">
                         @foreach (var size in _product.Sizes)
                         {
-                            var variantForSize = GetVariant(_selectedColorId, size.SizeId);
-                            var isDisabled = variantForSize is null || variantForSize.AvailableStock <= 0;
-                            var isSelected = _selectedSizeId == size.SizeId;
+                            var variant = GetVariant(_selectedColorId, size.SizeId);
+                            var availableStock = variant?.AvailableStock ?? 0;
+                            var isAvailable = variant is not null && availableStock > 0;
+                            var qty = variant is not null ? GetQuantityForVariant(variant.VariantId) : 0;
 
-                            <button type="button"
-                                    class="tl-size-btn @(isSelected ? "selected" : "")"
-                                    disabled="@isDisabled"
-                                    @onclick="() => SelectSize(size.SizeId)">
-                                @size.SizeName
-                            </button>
+                            <div class="d-flex align-items-center justify-content-between p-2 px-3 rounded-3 border bg-white"
+                                 style="border-color: @(qty > 0 ? "var(--tl-brown-primary)" : "var(--tl-border)") !important; opacity: @(isAvailable ? "1" : "0.55");">
+                                <div>
+                                    <div class="fw-semibold small" style="color: var(--tl-brown-dark);">@size.SizeName</div>
+                                    @if (isAvailable)
+                                    {
+                                        <div style="font-size: 0.72rem; color: var(--tl-success);">@availableStock in stock</div>
+                                    }
+                                    else
+                                    {
+                                        <div style="font-size: 0.72rem; color: var(--tl-error);">Out of stock</div>
+                                    }
+                                </div>
+
+                                @if (isAvailable && variant is not null)
+                                {
+                                    <div class="d-inline-flex align-items-center border rounded-pill px-2 py-1" style="background-color: var(--tl-bg-primary); border-color: var(--tl-border) !important;">
+                                        <button type="button"
+                                                class="btn btn-sm border-0 px-2 py-0"
+                                                disabled="@(qty <= 0 || _isSubmitting)"
+                                                @onclick="() => UpdateVariantQuantity(variant.VariantId, qty - 1, availableStock)">-</button>
+                                        <span class="px-2 small fw-semibold" style="min-width: 24px; text-align: center;">@qty</span>
+                                        <button type="button"
+                                                class="btn btn-sm border-0 px-2 py-0"
+                                                disabled="@(qty >= availableStock || _isSubmitting)"
+                                                @onclick="() => UpdateVariantQuantity(variant.VariantId, qty + 1, availableStock)">+</button>
+                                    </div>
+                                }
+                            </div>
                         }
                     </div>
                 </div>
 
-                <!-- Stock Status -->
-                <div class="mb-3 small">
-                    @if (_selectedVariant is null)
-                    {
-                        <span style="color: var(--tl-text-secondary);">Please choose a color and size.</span>
-                    }
-                    else if (_selectedVariant.AvailableStock > 0)
-                    {
-                        <span style="color: var(--tl-success);">✓ In stock (@_selectedVariant.AvailableStock available)</span>
-                    }
-                    else
-                    {
-                        <span style="color: var(--tl-error);">Out of stock for this combination</span>
-                    }
-                </div>
-
-                <!-- Quantity Selector -->
-                <div class="mb-4">
-                    <label class="tl-label">Quantity</label>
-                    <div class="d-inline-flex align-items-center border rounded-pill px-2 py-1 bg-white" style="border-color: var(--tl-border) !important;">
-                        <button type="button"
-                                class="btn btn-sm border-0 px-2"
-                                disabled="@(_quantity <= 1)"
-                                @onclick="DecreaseQuantity">-</button>
-                        <span class="px-3 fw-semibold">@_quantity</span>
-                        <button type="button"
-                                class="btn btn-sm border-0 px-2"
-                                disabled="@(_selectedVariant is null || _quantity >= _selectedVariant.AvailableStock)"
-                                @onclick="IncreaseQuantity">+</button>
+                @if (TotalSelectedQuantity > 0)
+                {
+                    <div class="p-3 rounded-3 mb-3 small"
+                         style="background-color: var(--tl-bg-primary); border: 1px solid var(--tl-border);">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span style="color: var(--tl-brown-dark);">
+                                Selected: <strong>@TotalSelectedQuantity item(s)</strong>
+                            </span>
+                            <span class="fw-bold" style="color: var(--tl-brown-primary);">
+                                @TotalSelectedPrice.ToString("N0") MMK
+                            </span>
+                        </div>
+                        <div class="d-flex flex-wrap gap-1">
+                            @foreach (var selected in SelectedVariantDetails)
+                            {
+                                <span class="badge rounded-pill px-2 py-1 d-inline-flex align-items-center gap-1"
+                                      style="background-color: #FFFFFF; color: var(--tl-brown-dark); border: 1px solid var(--tl-border);">
+                                    <span>@selected.Variant.ColorName &middot; @selected.Variant.SizeName &times; @selected.Quantity</span>
+                                    <button type="button"
+                                            class="btn-close"
+                                            style="font-size: 0.55rem;"
+                                            aria-label="Remove"
+                                            @onclick="() => UpdateVariantQuantity(selected.Variant.VariantId, 0, selected.Variant.AvailableStock)"></button>
+                                </span>
+                            }
+                        </div>
                     </div>
-                </div>
+                }
 
                 @if (!string.IsNullOrWhiteSpace(_actionError))
                 {
                     <div class="tl-alert-danger mb-3">@_actionError</div>
                 }
 
-                <div class="d-flex flex-column flex-sm-row gap-2">
+                <div class="d-flex flex-column flex-sm-row gap-2 mt-auto pt-2">
                     <button type="button"
                             class="btn tl-btn-primary flex-grow-1"
-                            disabled="@(_isSubmitting || _selectedVariant is null || _selectedVariant.AvailableStock <= 0)"
+                            disabled="@(_isSubmitting || TotalSelectedQuantity <= 0)"
                             @onclick="() => AddToCartAsync(redirectToCheckout: false)">
                         @(_isSubmitting ? "Adding..." : "Add to Bag")
                     </button>
                     <button type="button"
                             class="btn tl-btn-secondary flex-grow-1"
-                            disabled="@(_isSubmitting || _selectedVariant is null || _selectedVariant.AvailableStock <= 0)"
+                            disabled="@(_isSubmitting || TotalSelectedQuantity <= 0)"
                             @onclick="() => AddToCartAsync(redirectToCheckout: true)">
                         Buy Now
                     </button>
@@ -199,6 +265,26 @@ else
             </div>
         </section>
     }
+}
+
+@if (_showImageZoom && !string.IsNullOrWhiteSpace(ActiveImageUrl))
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(63, 48, 40, 0.72);" role="dialog" @onclick="() => _showImageZoom = false">
+        <div class="modal-dialog modal-dialog-centered modal-lg" @onclick:stopPropagation>
+            <div class="modal-content rounded-4 border-0 overflow-hidden bg-white">
+                <div class="modal-header border-0 pb-1">
+                    <h2 class="h6 fw-semibold mb-0">@_product?.ProductName</h2>
+                    <button type="button" class="btn-close" @onclick="() => _showImageZoom = false" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-3 text-center">
+                    <img src="@ApiServices.ResolveAssetUrl(ActiveImageUrl)"
+                         alt="@_product?.ProductName"
+                         class="img-fluid rounded-3"
+                         style="max-height: 75vh; object-fit: contain;" />
+                </div>
+            </div>
+        </div>
+    </div>
 }
 
 @if (_showSizeGuide)
@@ -233,40 +319,89 @@ else
 
     private CustomerProductDetailModel? _product;
     private List<CustomerProductSummaryModel> _relatedProducts = new();
-    private string? _activeImageUrl;
+    private int _activeImageIndex;
     private int? _selectedColorId;
-    private int? _selectedSizeId;
-    private CustomerProductVariantModel? _selectedVariant;
-    private int _quantity = 1;
+    private readonly Dictionary<int, int> _variantQuantities = new();
     private bool _isLoading = true;
     private bool _isSubmitting;
     private bool _showSizeGuide;
+    private bool _showImageZoom;
     private string? _actionError;
+
+    private string? ActiveImageUrl =>
+        _product is not null && _product.Images.Count > 0 && _activeImageIndex >= 0 && _activeImageIndex < _product.Images.Count
+            ? _product.Images[_activeImageIndex].ImageUrl
+            : null;
 
     private string? SelectedColorName => _product?.Colors.FirstOrDefault(c => c.ColorId == _selectedColorId)?.ColorName;
 
-    private decimal DisplayPrice => _selectedVariant?.Price ?? _product?.BasePrice ?? 0m;
+    private decimal DisplayUnitPrice
+    {
+        get
+        {
+            if (_product is null)
+            {
+                return 0m;
+            }
+
+            var firstColorVariant = _product.Variants.FirstOrDefault(v => v.ColorId == _selectedColorId && v.AvailableStock > 0)
+                                    ?? _product.Variants.FirstOrDefault();
+            return firstColorVariant?.Price ?? _product.BasePrice;
+        }
+    }
+
+    private int TotalSelectedQuantity => _variantQuantities.Values.Sum();
+
+    private decimal TotalSelectedPrice
+    {
+        get
+        {
+            if (_product is null)
+            {
+                return 0m;
+            }
+
+            decimal total = 0m;
+            foreach (var entry in _variantQuantities)
+            {
+                if (entry.Value <= 0)
+                {
+                    continue;
+                }
+
+                var variant = _product.Variants.FirstOrDefault(v => v.VariantId == entry.Key);
+                if (variant is not null)
+                {
+                    total += variant.Price * entry.Value;
+                }
+            }
+
+            return total;
+        }
+    }
 
     protected override async Task OnParametersSetAsync()
     {
         _isLoading = true;
         _actionError = null;
-        _quantity = 1;
+        _variantQuantities.Clear();
 
         var result = await ApiServices.GetProductDetailAsync(ProductId);
         if (result.IsSuccess && result.Data is not null)
         {
             _product = result.Data.Product;
             _relatedProducts = result.Data.RelatedProducts.ToList();
-            _activeImageUrl = _product.Images.FirstOrDefault()?.ImageUrl;
+            _activeImageIndex = 0;
 
             var firstInStock = _product.Variants.FirstOrDefault(v => v.AvailableStock > 0)
                                ?? _product.Variants.FirstOrDefault();
             if (firstInStock is not null)
             {
                 _selectedColorId = firstInStock.ColorId;
-                _selectedSizeId = firstInStock.SizeId;
-                _selectedVariant = firstInStock;
+                if (firstInStock.AvailableStock > 0)
+                {
+                    _variantQuantities[firstInStock.VariantId] = 1;
+                }
             }
         }
         else
@@ -281,61 +416,100 @@ else
     {
         _selectedColorId = colorId;
         _actionError = null;
+    }
 
-        var match = GetVariant(colorId, _selectedSizeId);
-        if (match is null || match.AvailableStock <= 0)
+    private void SelectImage(int index)
+    {
+        if (_product is null || _product.Images.Count == 0)
         {
-            match = _product?.Variants.FirstOrDefault(v => v.ColorId == colorId && v.AvailableStock > 0);
-            _selectedSizeId = match?.SizeId;
+            return;
         }
 
-        _selectedVariant = match;
-        ClampQuantity();
+        _activeImageIndex = Math.Clamp(index, 0, _product.Images.Count - 1);
     }
 
-    private void SelectSize(int sizeId)
+    private void PreviousImage()
     {
-        _selectedSizeId = sizeId;
-        _actionError = null;
-        _selectedVariant = GetVariant(_selectedColorId, sizeId);
-        ClampQuantity();
+        if (_product is null || _product.Images.Count <= 1)
+        {
+            return;
+        }
+
+        _activeImageIndex = (_activeImageIndex - 1 + _product.Images.Count) % _product.Images.Count;
     }
 
-    private CustomerProductVariantModel? GetVariant(int? colorId, int? sizeId)
+    private void NextImage()
     {
-        if (!colorId.HasValue || !sizeId.HasValue || _product is null)
+        if (_product is null || _product.Images.Count <= 1)
+        {
+            return;
+        }
+
+        _activeImageIndex = (_activeImageIndex + 1) % _product.Images.Count;
+    }
+
+    private CustomerProductVariantModel? GetVariant(int? colorId, int sizeId)
+    {
+        if (!colorId.HasValue || _product is null)
         {
             return null;
         }
 
-        return _product.Variants.FirstOrDefault(v => v.ColorId == colorId.Value && v.SizeId == sizeId.Value);
+        return _product.Variants.FirstOrDefault(v => v.ColorId == colorId.Value && v.SizeId == sizeId);
     }
 
-    private void DecreaseQuantity()
+    private int GetQuantityForVariant(int variantId) =>
+        _variantQuantities.TryGetValue(variantId, out var qty) ? qty : 0;
+
+    private int GetQuantityForColor(int colorId)
     {
-        if (_quantity > 1)
+        if (_product is null)
         {
-            _quantity--;
+            return 0;
+        }
+
+        return _product.Variants
+            .Where(v => v.ColorId == colorId)
+            .Sum(v => GetQuantityForVariant(v.VariantId));
+    }
+
+    private IEnumerable<(CustomerProductVariantModel Variant, int Quantity)> SelectedVariantDetails
+    {
+        get
+        {
+            if (_product is null)
+            {
+                yield break;
+            }
+
+            foreach (var entry in _variantQuantities)
+            {
+                if (entry.Value <= 0)
+                {
+                    continue;
+                }
+
+                var variant = _product.Variants.FirstOrDefault(v => v.VariantId == entry.Key);
+                if (variant is not null)
+                {
+                    yield return (variant, entry.Value);
+                }
+            }
         }
     }
 
-    private void IncreaseQuantity()
+    private void UpdateVariantQuantity(int variantId, int newQty, int maxStock)
     {
-        if (_selectedVariant is not null && _quantity < _selectedVariant.AvailableStock)
+        _actionError = null;
+        var clamped = Math.Clamp(newQty, 0, maxStock);
+        if (clamped <= 0)
         {
-            _quantity++;
+            _variantQuantities.Remove(variantId);
         }
-    }
-
-    private void ClampQuantity()
-    {
-        if (_selectedVariant is null || _selectedVariant.AvailableStock <= 0)
+        else
         {
-            _quantity = 1;
-            return;
+            _variantQuantities[variantId] = clamped;
         }
-
-        _quantity = Math.Clamp(_quantity, 1, _selectedVariant.AvailableStock);
     }
 
     private async Task ToggleWishlistAsync()
@@ -356,37 +530,51 @@ else
         var authState = await AuthStateProvider.GetAuthenticationStateAsync();
         if (authState.User.Identity?.IsAuthenticated != true)
         {
-            Navigation.NavigateTo("/login");
+            Navigation.NavigateTo($"/login?returnUrl={Uri.EscapeDataString($"/product/{ProductId}")}");
             return;
         }
 
-        if (_selectedVariant is null)
+        var selectedItems = _variantQuantities
+            .Where(kv => kv.Value > 0)
+            .ToList();
+
+        if (selectedItems.Count == 0)
         {
-            _actionError = "Please select a color and size first.";
+            _actionError = "Please choose at least one size and quantity.";
             return;
         }
 
         _isSubmitting = true;
         try
         {
-            var result = await ApiServices.AddToCartAsync(new AddToCartRequestModel
+            var latestTotalItems = StorefrontState.CartCount;
+            foreach (var item in selectedItems)
             {
-                VariantId = _selectedVariant.VariantId,
-                Quantity = _quantity
-            });
+                var result = await ApiServices.AddToCartAsync(new AddToCartRequestModel
+                {
+                    VariantId = item.Key,
+                    Quantity = item.Value
+                });
 
-            if (!result.IsSuccess || result.Data is null)
-            {
-                _actionError = result.Message;
-                return;
+                if (!result.IsSuccess || result.Data is null)
+                {
+                    _actionError = result.Message;
+                    return;
+                }
+
+                latestTotalItems = result.Data.TotalItems;
             }
 
-            StorefrontState.SetCartCount(result.Data.TotalItems);
-            Notifications.ShowSuccess("Added to your shopping bag!");
+            StorefrontState.SetCartCount(latestTotalItems);
+            Notifications.ShowSuccess($"Added {selectedItems.Sum(x => x.Value)} item(s) to your shopping bag!");
 
             if (redirectToCheckout)
             {
                 Navigation.NavigateTo("/checkout");
+            }
+            else
+            {
+                _variantQuantities.Clear();
             }
         }
         finally

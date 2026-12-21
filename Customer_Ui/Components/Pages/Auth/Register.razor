@@ -179,6 +179,9 @@
 }
 
 @code {
+    [SupplyParameterFromQuery(Name = "returnUrl")]
+    public string? ReturnUrl { get; set; }
+
     private static readonly Regex DisallowedFullNameChars = new(@"[^A-Za-z\s.'-]", RegexOptions.Compiled);
     private static readonly Regex DisallowedEmailChars = new(@"[^A-Za-z0-9._@-]", RegexOptions.Compiled);
     private static readonly Regex DisallowedPhoneChars = new(@"[^0-9]", RegexOptions.Compiled);
@@ -258,7 +261,13 @@
                 result.Data.ExpiresAt,
                 result.Data.Customer);
 
-            Navigation.NavigateTo($"/bff/complete-login?key={Uri.EscapeDataString(handoffKey)}", forceLoad: true);
+            var targetUrl = $"/bff/complete-login?key={Uri.EscapeDataString(handoffKey)}";
+            if (!string.IsNullOrWhiteSpace(ReturnUrl))
+            {
+                targetUrl += $"&returnUrl={Uri.EscapeDataString(ReturnUrl)}";
+            }
+
+            Navigation.NavigateTo(targetUrl, forceLoad: true);
         }
         catch
         {

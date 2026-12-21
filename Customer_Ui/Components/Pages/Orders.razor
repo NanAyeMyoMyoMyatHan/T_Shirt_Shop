@@ -4,90 +4,81 @@
 
 <PageTitle>My Orders - TeeLove</PageTitle>
 
-<div class="row g-4">
-    <div class="col-12 col-lg-3">
-        <CustomerSidebar />
-    </div>
+<div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 mb-3">
+    <h1 class="h3 fw-semibold mb-0">My Orders</h1>
+    <a href="/shop" class="btn tl-btn-outline btn-sm">Continue Shopping</a>
+</div>
 
-    <div class="col-12 col-lg-9">
-        <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 mb-3">
-            <h1 class="h3 fw-semibold mb-0">My Orders</h1>
-            <a href="/shop" class="btn tl-btn-outline btn-sm">Continue Shopping</a>
-        </div>
+<div class="d-flex flex-wrap gap-2 mb-4">
+    @foreach (var status in StatusFilters)
+    {
+        <button type="button"
+                class="btn btn-sm @(_selectedStatus == status ? "tl-btn-primary" : "tl-btn-outline")"
+                @onclick="() => FilterByStatusAsync(status)">
+            @status
+        </button>
+    }
+</div>
 
-        <div class="d-flex flex-wrap gap-2 mb-4">
-            @foreach (var status in StatusFilters)
-            {
-                <button type="button"
-                        class="btn btn-sm @(_selectedStatus == status ? "tl-btn-primary" : "tl-btn-outline")"
-                        @onclick="() => FilterByStatusAsync(status)">
-                    @status
-                </button>
-            }
-        </div>
-
-        @if (_isLoading)
+@if (_isLoading)
+{
+    <LoadingIndicator Message="Loading your orders..." />
+}
+else if (_orders.Count == 0)
+{
+    <EmptyState Icon="📦"
+                Title="No orders found"
+                Message="You haven't placed any orders in this status yet."
+                ActionText="Browse T-Shirts"
+                ActionHref="/shop" />
+}
+else
+{
+    <div class="d-flex flex-column gap-3 mb-4">
+        @foreach (var order in _orders)
         {
-            <LoadingIndicator Message="Loading your orders..." />
-        }
-        else if (_orders.Count == 0)
-        {
-            <EmptyState Icon="📦"
-                        Title="No orders found"
-                        Message="You haven't placed any orders in this status yet."
-                        ActionText="Browse T-Shirts"
-                        ActionHref="/shop" />
-        }
-        else
-        {
-            <div class="d-flex flex-column gap-3 mb-4">
-                @foreach (var order in _orders)
-                {
-                    <div class="tl-card p-3 p-md-4">
-                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pb-3 mb-3 border-bottom" style="border-color: var(--tl-border) !important;">
-                            <div>
-                                <div class="fw-semibold" style="color: var(--tl-brown-dark);">@order.OrderNumber</div>
-                                <div class="small" style="color: var(--tl-text-secondary);">
-                                    Placed on @order.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, hh:mm tt")
-                                </div>
-                            </div>
-
-                            <div class="d-flex align-items-center gap-2">
-                                <span class="badge rounded-pill px-3 py-2" style="background-color: var(--tl-bg-secondary); color: var(--tl-brown-dark);">
-                                    @order.OrderStatus
-                                </span>
-                                <span class="badge rounded-pill px-3 py-2 bg-white border" style="border-color: var(--tl-border) !important; color: var(--tl-text-secondary);">
-                                    @order.PaymentMethod &middot; @order.PaymentStatus
-                                </span>
-                            </div>
-                        </div>
-
-                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
-                            <div class="small" style="color: var(--tl-text-secondary);">
-                                @(string.IsNullOrWhiteSpace(order.FirstProductName) ? $"{order.ItemCount} item(s)" : $"{order.FirstProductName} ({order.ItemCount} item(s))")
-                            </div>
-
-                            <div class="d-flex align-items-center gap-3">
-                                <div class="fw-bold" style="color: var(--tl-brown-primary);">
-                                    @order.TotalAmount.ToString("N0") MMK
-                                </div>
-                                <a href="/orders/@order.OrderId" class="btn btn-sm tl-btn-primary">
-                                    Track Order
-                                </a>
-                            </div>
+            <div class="tl-card p-3 p-md-4">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pb-3 mb-3 border-bottom" style="border-color: var(--tl-border) !important;">
+                    <div>
+                        <div class="fw-semibold" style="color: var(--tl-brown-dark);">@order.OrderNumber</div>
+                        <div class="small" style="color: var(--tl-text-secondary);">
+                            Placed on @order.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, hh:mm tt")
                         </div>
                     </div>
-                }
-            </div>
 
-            <PaginationBar PageNo="_pageNo"
-                           PageSize="_pageSize"
-                           TotalCount="_totalCount"
-                           OnPageChanged="HandlePageChangedAsync"
-                           OnPageSizeChanged="HandlePageSizeChangedAsync" />
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge rounded-pill px-3 py-2" style="background-color: var(--tl-bg-secondary); color: var(--tl-brown-dark);">
+                            @order.OrderStatus
+                        </span>
+                        <span class="badge rounded-pill px-3 py-2 bg-white border" style="border-color: var(--tl-border) !important; color: var(--tl-text-secondary);">
+                            @order.PaymentMethod &middot; @order.PaymentStatus
+                        </span>
+                    </div>
+                </div>
+
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                    <div class="small" style="color: var(--tl-text-secondary);">
+                        @(string.IsNullOrWhiteSpace(order.FirstProductName) ? $"{order.ItemCount} item(s)" : $"{order.FirstProductName} ({order.ItemCount} item(s))")
+                    </div>
+
+                    <div class="d-flex align-items-center gap-3">
+                        <div class="fw-bold" style="color: var(--tl-brown-primary);">
+                            @order.TotalAmount.ToString("N0") MMK
+                        </div>
+                        <a href="/orders/@order.OrderId" class="btn btn-sm tl-btn-primary">
+                            Track Order
+                        </a>
+                    </div>
+                </div>
+            </div>
         }
     </div>
-</div>
+
+    <CustomerPagination PageNo="_pageNo"
+                        PageSize="_pageSize"
+                        TotalCount="_totalCount"
+                        OnPageChanged="HandlePageChangedAsync" />
+}
 
 @code {
     private static readonly string[] StatusFilters =

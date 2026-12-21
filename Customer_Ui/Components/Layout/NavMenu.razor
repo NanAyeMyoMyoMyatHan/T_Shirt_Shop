@@ -1,39 +1,209 @@
-<div class="top-row ps-3 navbar navbar-dark">
-    <div class="container-fluid">
-        <a class="navbar-brand fw-semibold tracking-wide" href="/">EVERYDAY</a>
-    </div>
-</div>
+@inject StorefrontStateService StorefrontState
+@inject CustomerApiServices ApiServices
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+@implements IDisposable
 
-<input type="checkbox" title="Navigation menu" class="navbar-toggler" />
+<header class="tl-header">
+    <div class="tl-header-inner">
+        <a href="/" class="tl-logo">
+            <span class="tl-logo-heart" aria-hidden="true">♡</span>
+            <span>TeeLove</span>
+        </a>
 
-<div class="nav-scrollable" onclick="document.querySelector('.navbar-toggler').click()">
-    <nav class="flex-column">
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="/" Match="NavLinkMatch.All">
-                ပင်မစာမျက်နှာ
-            </NavLink>
-        </div>
+        <nav class="tl-nav-links" aria-label="Main navigation">
+            <NavLink href="/" Match="NavLinkMatch.All" class="tl-nav-link">Home</NavLink>
+            <NavLink href="/shop" class="tl-nav-link">Shop</NavLink>
+            <NavLink href="/favorites" class="tl-nav-link">Favorites</NavLink>
+            <NavLink href="/contact" class="tl-nav-link">Contact</NavLink>
+            <AuthorizeView>
+                <Authorized>
+                    <NavLink href="/orders" class="tl-nav-link">My Orders</NavLink>
+                    <NavLink href="/profile" class="tl-nav-link">Profile</NavLink>
+                    <button type="button" class="tl-nav-link border-0 bg-transparent text-danger" @onclick="OpenLogoutConfirm">Logout</button>
+                </Authorized>
+            </AuthorizeView>
+        </nav>
 
-        <AuthorizeView>
-            <Authorized>
-                <div class="nav-item px-3">
-                    <a class="nav-link" href="/bff/logout">
-                        အကောင့်မှ ထွက်ရန်
+        <form class="tl-search-box" @onsubmit="HandleSearchSubmit" @onsubmit:preventDefault>
+            <input type="search"
+                   class="tl-search-input"
+                   placeholder="Search cute tees..."
+                   @bind="_searchQuery"
+                   aria-label="Search T-shirts" />
+            <button type="submit" class="tl-search-btn" aria-label="Search">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+                    <path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85zm-5.242.656a5 5 0 1 1 0-10 5 5 0 0 1 0 10z" />
+                </svg>
+            </button>
+        </form>
+
+        <div class="tl-icon-actions">
+            <a href="/favorites" class="tl-icon-btn" title="Wishlist" aria-label="Wishlist">
+                <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+                    <path d="m8 2.748-.717-.737C5.6.281 2.514.878 1.4 3.053c-.523 1.023-.641 2.5.314 4.385.92 1.815 2.834 3.989 6.286 6.357 3.452-2.368 5.365-4.542 6.286-6.357.955-1.886.838-3.362.314-4.385C13.486.878 10.4.28 8.717 2.01L8 2.748zM8 15C-7.333 4.868 3.279-3.04 7.824 1.143c.06.055.119.112.176.171a3.12 3.12 0 0 1 .176-.17C12.72-3.042 23.333 4.867 8 15z" />
+                </svg>
+                @if (StorefrontState.WishlistIds.Count > 0)
+                {
+                    <span class="tl-badge-count">@StorefrontState.WishlistIds.Count</span>
+                }
+            </a>
+
+            <a href="/cart" class="tl-icon-btn" title="Shopping Bag" aria-label="Shopping Bag">
+                <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+                    <path d="M8 1a2.5 2.5 0 0 1 2.5 2.5V4h-5v-.5A2.5 2.5 0 0 1 8 1zm3.5 3v-.5a3.5 3.5 0 1 0-7 0V4H1v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V4h-3.5zM2 5h12v9a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5z" />
+                </svg>
+                @if (StorefrontState.CartCount > 0)
+                {
+                    <span class="tl-badge-count">@StorefrontState.CartCount</span>
+                }
+            </a>
+
+            <AuthorizeView>
+                <Authorized>
+                    @{
+                        var profilePhotoUrl = context.User.FindFirst(CustomerAuthenticationStateProvider.ProfileImageClaimType)?.Value;
+                    }
+                    <a href="/profile" class="tl-icon-btn overflow-hidden p-0" title="@context.User.Identity?.Name" aria-label="Customer Profile">
+                        @if (!string.IsNullOrWhiteSpace(profilePhotoUrl))
+                        {
+                            <img src="@ApiServices.ResolveAssetUrl(profilePhotoUrl)"
+                                 alt="@context.User.Identity?.Name"
+                                 class="w-100 h-100"
+                                 style="object-fit: cover;" />
+                        }
+                        else
+                        {
+                            <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+                                <path d="M8 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm2-3a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm4 8c0 1-1 1-1 1H3s-1 0-1-1 1-4 6-4 6 3 6 4zm-1-.004c-.001-.246-.154-.986-.832-1.664C11.516 10.68 10.289 10 8 10c-2.29 0-3.516.68-4.168 1.332-.678.678-.83 1.418-.832 1.664h10z" />
+                            </svg>
+                        }
                     </a>
-                </div>
-            </Authorized>
-            <NotAuthorized>
-                <div class="nav-item px-3">
-                    <NavLink class="nav-link" href="/login">
-                        အကောင့်ဝင်ရန်
-                    </NavLink>
-                </div>
-                <div class="nav-item px-3">
-                    <NavLink class="nav-link" href="/register">
-                        အကောင့်သစ်ဖွင့်ရန်
-                    </NavLink>
-                </div>
-            </NotAuthorized>
-        </AuthorizeView>
-    </nav>
-</div>
+                </Authorized>
+                <NotAuthorized>
+                    <a href="/login" class="btn tl-btn-outline btn-sm d-none d-sm-inline-flex">Sign In</a>
+                </NotAuthorized>
+            </AuthorizeView>
+
+            <button type="button"
+                    class="tl-icon-btn d-lg-none"
+                    @onclick="ToggleMobileMenu"
+                    aria-label="Toggle menu">
+                <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+                    <path fill-rule="evenodd" d="M2.5 12a.5.5 0 0 1 .5-.5h10a.5.5 0 0 1 0 1H3a.5.5 0 0 1-.5-.5zm0-4a.5.5 0 0 1 .5-.5h10a.5.5 0 0 1 0 1H3a.5.5 0 0 1-.5-.5zm0-4a.5.5 0 0 1 .5-.5h10a.5.5 0 0 1 0 1H3a.5.5 0 0 1-.5-.5z" />
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    @if (_mobileMenuOpen)
+    {
+        <div class="d-lg-none border-top px-3 py-3" style="border-color: var(--tl-border) !important; background-color: var(--tl-bg-card);">
+            <form class="mb-3" @onsubmit="HandleSearchSubmit" @onsubmit:preventDefault>
+                <input type="search"
+                       class="form-control tl-input"
+                       placeholder="Search cute tees..."
+                       @bind="_searchQuery" />
+            </form>
+            <div class="d-flex flex-column gap-2">
+                <a href="/" class="py-1 fw-medium" @onclick="CloseMobileMenu">Home</a>
+                <a href="/shop" class="py-1 fw-medium" @onclick="CloseMobileMenu">Shop All Tees</a>
+                <a href="/favorites" class="py-1 fw-medium" @onclick="CloseMobileMenu">Favorites</a>
+                <a href="/contact" class="py-1 fw-medium" @onclick="CloseMobileMenu">Contact Us</a>
+                <a href="/cart" class="py-1 fw-medium" @onclick="CloseMobileMenu">Shopping Bag (@StorefrontState.CartCount)</a>
+                <AuthorizeView>
+                    <Authorized>
+                        <a href="/orders" class="py-1 fw-medium" @onclick="CloseMobileMenu">My Orders</a>
+                        <a href="/profile" class="py-1 fw-medium" @onclick="CloseMobileMenu">My Profile</a>
+                        <button type="button" class="py-1 text-danger fw-medium text-start border-0 bg-transparent p-0" @onclick="OpenLogoutConfirm">Logout</button>
+                    </Authorized>
+                    <NotAuthorized>
+                        <a href="/login" class="py-1 fw-medium" @onclick="CloseMobileMenu">Sign In</a>
+                        <a href="/register" class="py-1 fw-medium" @onclick="CloseMobileMenu">Create Account</a>
+                    </NotAuthorized>
+                </AuthorizeView>
+            </div>
+        </div>
+    }
+</header>
+
+<AppConfirmModal IsOpen="_isLogoutConfirmOpen"
+                 Title="Confirm Logout"
+                 Message="Are you sure you want to logout?"
+                 ConfirmText="Yes, Logout"
+                 CancelText="Cancel"
+                 IsDanger="true"
+                 OnConfirm="ConfirmLogout"
+                 OnCancel="() => _isLogoutConfirmOpen = false" />
+
+@code {
+    private string _searchQuery = string.Empty;
+    private bool _mobileMenuOpen;
+    private bool _isLogoutConfirmOpen;
+
+    protected override async Task OnInitializedAsync()
+    {
+        StorefrontState.OnChange += HandleStateChanged;
+
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        if (authState.User.Identity?.IsAuthenticated == true)
+        {
+            var userIdClaim = authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            StorefrontState.SetCustomerScope(int.TryParse(userIdClaim, out var uid) ? uid : null);
+
+            var cartResult = await ApiServices.GetCartAsync();
+            if (cartResult.IsSuccess && cartResult.Data is not null)
+            {
+                StorefrontState.SetCartCount(cartResult.Data.TotalItems);
+            }
+        }
+        else
+        {
+            StorefrontState.SetCustomerScope(null);
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await StorefrontState.EnsureWishlistLoadedAsync(JS);
+        }
+    }
+
+    private void HandleStateChanged()
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void HandleSearchSubmit()
+    {
+        _mobileMenuOpen = false;
+        var target = string.IsNullOrWhiteSpace(_searchQuery)
+            ? "/shop"
+            : $"/shop?search={Uri.EscapeDataString(_searchQuery.Trim())}";
+        Navigation.NavigateTo(target);
+    }
+
+    private void ToggleMobileMenu() => _mobileMenuOpen = !_mobileMenuOpen;
+
+    private void CloseMobileMenu() => _mobileMenuOpen = false;
+
+    private void OpenLogoutConfirm()
+    {
+        _mobileMenuOpen = false;
+        _isLogoutConfirmOpen = true;
+    }
+
+    private void ConfirmLogout()
+    {
+        _isLogoutConfirmOpen = false;
+        Navigation.NavigateTo("/bff/logout", forceLoad: true);
+    }
+
+    public void Dispose()
+    {
+        StorefrontState.OnChange -= HandleStateChanged;
+    }
+}

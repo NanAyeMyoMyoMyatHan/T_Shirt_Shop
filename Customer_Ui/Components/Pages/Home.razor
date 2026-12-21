@@ -58,12 +58,12 @@
     </div>
 
     <div class="row g-3">
-        @foreach (var cat in Categories)
+        @foreach (var cat in _categories)
         {
-            <div class="col-6 col-md-4 col-lg">
-                <a href="/shop?search=@Uri.EscapeDataString(cat.Query)" class="tl-category-card">
-                    <div class="tl-category-emoji">@cat.Emoji</div>
-                    <div class="fw-semibold small">@cat.Name</div>
+            <div class="col-6 col-md-4 col-lg-3">
+                <a href="/shop?categoryId=@cat.CategoryId" class="tl-category-card">
+                    <div class="tl-category-emoji">@GetCategoryEmoji(cat.CategoryName)</div>
+                    <div class="fw-semibold small">@cat.CategoryName</div>
                 </a>
             </div>
         }
@@ -135,7 +135,6 @@ else if (_products.Count > 0)
                 <div class="p-3 bg-white rounded-4 h-100 border" style="border-color: var(--tl-border) !important;">
                     <div class="fs-3 mb-2">🚚</div>
                     <h3 class="h6 fw-semibold">Fast Local Delivery</h3>
-                    <p class="small mb-0" style="color: var(--tl-text-secondary);">Free shipping on orders over 50,000 MMK with real-time tracking.</p>
                 </div>
             </div>
             <div class="col-12 col-md-4">
@@ -203,15 +202,7 @@ else if (_products.Count > 0)
 </section>
 
 @code {
-    private static readonly (string Name, string Emoji, string Query)[] Categories =
-    {
-        ("Oversized Tees", "🧸", "Oversized"),
-        ("Graphic Tees", "🎨", "Graphic"),
-        ("Pocket Tees", "Pocket", "Pocket"),
-        ("Printed Tees", "🌸", "Printed"),
-        ("Hoodies", "🧥", "Hoodie")
-    };
-
+    private List<CustomerCategoryOptionModel> _categories = new();
     private List<CustomerProductSummaryModel> _products = new();
     private CustomerProductSummaryModel? _featuredHeroProduct;
     private bool _isLoading = true;
@@ -228,11 +219,25 @@ else if (_products.Count > 0)
 
         if (result.IsSuccess && result.Data is not null)
         {
+            _categories = result.Data.AvailableCategories.ToList();
             _products = result.Data.Products.ToList();
             _featuredHeroProduct = _products.FirstOrDefault();
         }
 
         _isLoading = false;
+    }
+
+    private static string GetCategoryEmoji(string name)
+    {
+        var lower = name.ToLowerInvariant();
+        if (lower.Contains("oversized")) return "🧸";
+        if (lower.Contains("graphic")) return "🎨";
+        if (lower.Contains("crop")) return "🌸";
+        if (lower.Contains("polo")) return "👔";
+        if (lower.Contains("long")) return "🧥";
+        if (lower.Contains("v-neck")) return "✨";
+        if (lower.Contains("striped")) return "🎀";
+        return "👕";
     }
 
     private void SubscribeNewsletter()

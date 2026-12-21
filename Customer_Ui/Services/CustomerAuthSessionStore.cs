@@ -98,6 +98,19 @@ public sealed class CustomerAuthSessionStore
         return session;
     }
 
+    public void UpdateCustomer(string? sessionId, CustomerUserInfoModel customer)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId))
+        {
+            return;
+        }
+
+        if (_sessions.TryGetValue(sessionId, out var session))
+        {
+            session.Customer = customer;
+        }
+    }
+
     public void RemoveSession(string? sessionId)
     {
         if (!string.IsNullOrWhiteSpace(sessionId))

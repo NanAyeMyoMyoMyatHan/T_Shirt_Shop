@@ -80,7 +80,8 @@ try
 
     app.MapGet("/bff/complete-login", async (
         string? key,
-        bool rememberMe,
+        bool? rememberMe,
+        string? returnUrl,
         CustomerAuthSessionStore sessionStore,
         HttpContext httpContext) =>
     {
@@ -98,7 +99,7 @@ try
         var principal = CustomerAuthenticationStateProvider.BuildPrincipal(session);
         var properties = new AuthenticationProperties
         {
-            IsPersistent = rememberMe,
+            IsPersistent = rememberMe ?? false,
             ExpiresUtc = new DateTimeOffset(DateTime.SpecifyKind(session.ExpiresAt, DateTimeKind.Utc))
         };
 
@@ -107,7 +108,14 @@ try
             principal,
             properties);
 
-        return Results.Redirect("/");
+        var safeTarget = !string.IsNullOrWhiteSpace(returnUrl)
+                         && Uri.IsWellFormedUriString(returnUrl, UriKind.Relative)
+                         && returnUrl.StartsWith('/')
+                         && !returnUrl.StartsWith("//")
+            ? returnUrl
+            : "/";
+
+        return Results.Redirect(safeTarget);
     }).AllowAnonymous();
 
     app.MapGet("/bff/logout", async (

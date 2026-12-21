@@ -1,0 +1,141 @@
+@page "/contact"
+@using System.ComponentModel.DataAnnotations
+@using System.Text.RegularExpressions
+
+<PageTitle>Contact Us - TeeLove</PageTitle>
+
+<div class="mb-4">
+    <h1 class="h2 fw-bold mb-1" style="color: var(--tl-brown-dark);">Contact Us</h1>
+    <p class="small mb-0" style="color: var(--tl-text-secondary);">
+        Have a question about sizing, orders, or collaborations? We would love to hear from you! ♡
+    </p>
+</div>
+
+<div class="row g-4">
+    <div class="col-12 col-lg-5">
+        <div class="tl-card p-4 h-100" style="background: linear-gradient(135deg, #F5EBDD 0%, #FFF8EF 100%);">
+            <div class="font-script fs-3 mb-1" style="color: var(--tl-brown-primary);">TeeLove Studio ❤️</div>
+            <h2 class="h5 fw-semibold mb-3" style="color: var(--tl-brown-dark);">Get in Touch</h2>
+
+            <div class="d-flex flex-column gap-3 small">
+                <div class="p-3 rounded-3 bg-white border" style="border-color: var(--tl-border) !important;">
+                    <div class="fw-semibold mb-1" style="color: var(--tl-brown-dark);">Email</div>
+                    <div style="color: var(--tl-text-secondary);">hello@teelove.shop</div>
+                </div>
+
+                <div class="p-3 rounded-3 bg-white border" style="border-color: var(--tl-border) !important;">
+                    <div class="fw-semibold mb-1" style="color: var(--tl-brown-dark);">Phone</div>
+                    <div style="color: var(--tl-text-secondary);">09 777 888 999</div>
+                </div>
+
+                <div class="p-3 rounded-3 bg-white border" style="border-color: var(--tl-border) !important;">
+                    <div class="fw-semibold mb-1" style="color: var(--tl-brown-dark);">Studio Hours</div>
+                    <div style="color: var(--tl-text-secondary);">Monday – Saturday, 9:30 AM – 6:00 PM</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-7">
+        <div class="tl-card p-4">
+            <h2 class="h5 fw-semibold mb-3" style="color: var(--tl-brown-dark);">Send Us a Message</h2>
+
+            @if (_submitted)
+            {
+                <div class="tl-alert-success mb-3" role="status">
+                    Thank you, <strong>@_lastSenderName</strong>! Your message has been received. Our TeeLove team will reply shortly.
+                </div>
+            }
+
+            <EditForm Model="_formModel" OnValidSubmit="HandleSubmit" FormName="CustomerContactForm">
+                <DataAnnotationsValidator />
+
+                <div class="row g-3 mb-3">
+                    <div class="col-12 col-sm-6">
+                        <label class="form-label tl-label" for="contactNameInput">Full Name</label>
+                        <InputText id="contactNameInput"
+                                   class="form-control tl-input"
+                                   @bind-Value="_formModel.FullName"
+                                   @oninput="OnNameInput"
+                                   placeholder="Your name (English)" />
+                        <ValidationMessage For="() => _formModel.FullName" class="tl-validation" />
+                    </div>
+
+                    <div class="col-12 col-sm-6">
+                        <label class="form-label tl-label" for="contactEmailInput">Email Address</label>
+                        <InputText id="contactEmailInput"
+                                   type="email"
+                                   class="form-control tl-input"
+                                   @bind-Value="_formModel.Email"
+                                   @oninput="OnEmailInput"
+                                   placeholder="name@example.com" />
+                        <ValidationMessage For="() => _formModel.Email" class="tl-validation" />
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label tl-label" for="contactSubjectInput">Subject</label>
+                    <InputText id="contactSubjectInput"
+                               class="form-control tl-input"
+                               @bind-Value="_formModel.Subject"
+                               placeholder="Order inquiry, sizing question, feedback..." />
+                    <ValidationMessage For="() => _formModel.Subject" class="tl-validation" />
+                </div>
+
+                <div class="mb-4">
+                    <label class="form-label tl-label" for="contactMessageInput">Message</label>
+                    <InputTextArea id="contactMessageInput"
+                                   rows="4"
+                                   class="form-control tl-input"
+                                   @bind-Value="_formModel.Message"
+                                   placeholder="Write your message here..." />
+                    <ValidationMessage For="() => _formModel.Message" class="tl-validation" />
+                </div>
+
+                <button type="submit" class="btn tl-btn-primary px-4">
+                    Send Message
+                </button>
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+@code {
+    private static readonly Regex DisallowedNameChars = new(@"[^A-Za-z\s.'-]", RegexOptions.Compiled);
+    private static readonly Regex DisallowedEmailChars = new(@"[^A-Za-z0-9._@-]", RegexOptions.Compiled);
+
+    private ContactFormModel _formModel = new();
+    private bool _submitted;
+    private string _lastSenderName = string.Empty;
+
+    private void OnNameInput(ChangeEventArgs args) =>
+        _formModel.FullName = DisallowedNameChars.Replace(args.Value?.ToString() ?? string.Empty, string.Empty);
+
+    private void OnEmailInput(ChangeEventArgs args) =>
+        _formModel.Email = DisallowedEmailChars.Replace(args.Value?.ToString() ?? string.Empty, string.Empty);
+
+    private void HandleSubmit()
+    {
+        _lastSenderName = _formModel.FullName.Trim();
+        _submitted = true;
+        _formModel = new ContactFormModel();
+    }
+
+    private sealed class ContactFormModel
+    {
+        [Required(ErrorMessage = "Full name is required.")]
+        [RegularExpression(@"^[A-Za-z\s.'-]+$", ErrorMessage = "Full name must contain English letters only.")]
+        public string FullName { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Email address is required.")]
+        [EmailAddress(ErrorMessage = "Please enter a valid email address.")]
+        [RegularExpression(@"^[A-Za-z0-9._@-]+$", ErrorMessage = "Email must contain English characters without spaces.")]
+        public string Email { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Subject is required.")]
+        public string Subject { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Message is required.")]
+        public string Message { get; set; } = string.Empty;
+    }
+}

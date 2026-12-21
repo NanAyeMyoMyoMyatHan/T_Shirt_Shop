@@ -25,13 +25,24 @@
 <!-- Filters Bar -->
 <div class="tl-card p-3 p-md-4 mb-4">
     <div class="row g-3 align-items-end">
-        <div class="col-12 col-md-4">
+        <div class="col-12 col-md-3">
             <label class="form-label tl-label" for="shopSearchInput">Search</label>
             <input id="shopSearchInput"
                    type="search"
                    class="form-control tl-input"
                    placeholder="Search by name or style..."
                    @bind="_search" />
+        </div>
+
+        <div class="col-6 col-md-2">
+            <label class="form-label tl-label" for="categoryFilter">Category</label>
+            <select id="categoryFilter" class="form-select tl-select" @bind="_selectedCategoryId">
+                <option value="">All Categories</option>
+                @foreach (var category in _availableCategories)
+                {
+                    <option value="@category.CategoryId">@category.CategoryName</option>
+                }
+            </select>
         </div>
 
         <div class="col-6 col-md-2">
@@ -45,10 +56,10 @@
             </select>
         </div>
 
-        <div class="col-6 col-md-2">
+        <div class="col-6 col-md-1">
             <label class="form-label tl-label" for="sizeFilter">Size</label>
             <select id="sizeFilter" class="form-select tl-select" @bind="_selectedSizeId">
-                <option value="">All Sizes</option>
+                <option value="">All</option>
                 @foreach (var size in _availableSizes)
                 {
                     <option value="@size.SizeId">@size.SizeName</option>
@@ -95,11 +106,10 @@ else
         }
     </div>
 
-    <PaginationBar PageNo="_pageNo"
-                   PageSize="_pageSize"
-                   TotalCount="_totalCount"
-                   OnPageChanged="HandlePageChangedAsync"
-                   OnPageSizeChanged="HandlePageSizeChangedAsync" />
+    <CustomerPagination PageNo="_pageNo"
+                        PageSize="_pageSize"
+                        TotalCount="_totalCount"
+                        OnPageChanged="HandlePageChangedAsync" />
 }
 
 @if (_quickViewProduct is not null)
@@ -156,15 +166,20 @@ else
     [SupplyParameterFromQuery(Name = "search")]
     public string? SearchQuery { get; set; }
 
+    [SupplyParameterFromQuery(Name = "categoryId")]
+    public int? CategoryIdQuery { get; set; }
+
     [SupplyParameterFromQuery(Name = "sort")]
     public string? SortQuery { get; set; }
 
     private List<CustomerProductSummaryModel> _products = new();
+    private List<CustomerCategoryOptionModel> _availableCategories = new();
     private List<CustomerColorOptionModel> _availableColors = new();
     private List<CustomerSizeOptionModel> _availableSizes = new();
     private CustomerProductSummaryModel? _quickViewProduct;
 
     private string? _search;
+    private int? _selectedCategoryId;
     private int? _selectedColorId;
     private int? _selectedSizeId;
     private decimal? _maxPrice;
@@ -177,6 +192,10 @@ else
     protected override async Task OnParametersSetAsync()
     {
         _search = SearchQuery;
+        if (CategoryIdQuery.HasValue && CategoryIdQuery.Value > 0)
+        {
+            _selectedCategoryId = CategoryIdQuery.Value;
+        }
         if (!string.IsNullOrWhiteSpace(SortQuery))
         {
             _sortBy = SortQuery;
@@ -192,6 +211,7 @@ else
         var result = await ApiServices.GetProductsAsync(new GetCustomerProductsRequestModel
         {
             Search = _search,
+            CategoryId = _selectedCategoryId,
             ColorId = _selectedColorId,
             SizeId = _selectedSizeId,
             MaxPrice = _maxPrice,
@@ -203,6 +223,7 @@ else
         if (result.IsSuccess && result.Data is not null)
         {
             _products = result.Data.Products.ToList();
+            _availableCategories = result.Data.AvailableCategories.ToList();
             _availableColors = result.Data.AvailableColors.ToList();
             _availableSizes = result.Data.AvailableSizes.ToList();
             _totalCount = result.Data.TotalCount;
@@ -220,6 +241,7 @@ else
     private async Task ResetFiltersAsync()
     {
         _search = null;
+        _selectedCategoryId = null;
         _selectedColorId = null;
         _selectedSizeId = null;
         _maxPrice = null;
