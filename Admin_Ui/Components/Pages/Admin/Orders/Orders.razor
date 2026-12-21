@@ -5,7 +5,7 @@
 @inject AuthenticationStateProvider AuthStateProvider
 @inject UiNotificationService Notifications
 
-<PageTitle>Orders - EVERYDAY</PageTitle>
+<PageTitle>Orders - TeeLove</PageTitle>
 
 <PermissionGate PermissionCode="ORDER_VIEW">
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
@@ -199,7 +199,7 @@
 @* Update Status Modal *@
 <AppModal IsOpen="_statusModalOrder is not null"
           Title="Update Order Status"
-          Subtitle="@(_statusModalOrder is null ? null : $"{_statusModalOrder.OrderNumber} — {_statusModalOrder.ShippingRecipientName}")"
+          Subtitle="@(_statusModalOrder is null ? null : $"{_statusModalOrder.OrderNumber} â€” {_statusModalOrder.ShippingRecipientName}")"
           Size="AppModalSize.Small"
           IsBusy="_isUpdatingStatus"
           OnClose="() => { if (!_isUpdatingStatus) _statusModalOrder = null; }">
@@ -243,7 +243,7 @@
 @* Cancel Order Modal *@
 <AppModal IsOpen="_cancelModalOrder is not null"
           Title="Cancel Order"
-          Subtitle="@(_cancelModalOrder is null ? null : $"{_cancelModalOrder.OrderNumber} — {_cancelModalOrder.ShippingRecipientName}")"
+          Subtitle="@(_cancelModalOrder is null ? null : $"{_cancelModalOrder.OrderNumber} â€” {_cancelModalOrder.ShippingRecipientName}")"
           Size="AppModalSize.Small"
           IsBusy="_isCancellingOrder"
           OnClose="() => { if (!_isCancellingOrder) _cancelModalOrder = null; }">

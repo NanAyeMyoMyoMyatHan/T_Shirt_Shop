@@ -5,13 +5,13 @@
 @inject NavigationManager Navigation
 @inject UiNotificationService Notifications
 
-<PageTitle>Add Product - EVERYDAY</PageTitle>
+<PageTitle>Add Product - TeeLove</PageTitle>
 
 <PermissionGate PermissionCode="PRODUCT_CREATE">
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
         <div>
             <h1 class="h3 fw-semibold mb-1">Add Product</h1>
-            <p class="text-muted mb-0">Create a new EVERYDAY T-shirt product with images and color-size variants.</p>
+            <p class="text-muted mb-0">Create a new TeeLove T-shirt product with images and color-size variants.</p>
         </div>
         <a class="btn everyday-btn-outline" href="/admin/products">Back to Products</a>
     </div>
@@ -52,7 +52,7 @@
         <div class="row g-4">
             <div class="col-12 col-lg-7">
                 <div class="everyday-card p-4 mb-4">
-                    <h2 class="h5 fw-semibold mb-3">Section A — Basic Information</h2>
+                    <h2 class="h5 fw-semibold mb-3">Section A â€” Basic Information</h2>
                     <div class="row g-3">
                         <div class="col-md-7">
                             <label class="form-label everyday-label" for="prodNameInput">Product Name</label>
@@ -60,7 +60,7 @@
                                        class="form-control everyday-input"
                                        @bind-Value="_form.ProductName"
                                        @onblur="CheckSimilarNamesAsync"
-                                       placeholder="e.g. EVERYDAY Heavyweight Boxy Tee"
+                                       placeholder="e.g. TeeLove Heavyweight Boxy Tee"
                                        disabled="@_isSaving" />
                             <ValidationMessage For="() => _form.ProductName" class="everyday-validation" />
                         </div>
@@ -125,7 +125,7 @@
                 <div class="everyday-card p-4">
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                         <div>
-                            <h2 class="h5 fw-semibold mb-0">Section B — Product Images</h2>
+                            <h2 class="h5 fw-semibold mb-0">Section B â€” Product Images</h2>
                             <p class="small text-muted mb-0">JPG, PNG, or WEBP up to 5 MB each.</p>
                         </div>
                         <label class="btn btn-sm everyday-btn-outline mb-0">
@@ -177,7 +177,7 @@
 
             <div class="col-12 col-lg-5">
                 <div class="everyday-card p-4 mb-4">
-                    <h2 class="h5 fw-semibold mb-3">Section C &amp; D — Add Variant</h2>
+                    <h2 class="h5 fw-semibold mb-3">Section C &amp; D â€” Add Variant</h2>
 
                     <div class="mb-4">
                         <ColorSelector Colors="_colors"
@@ -241,7 +241,7 @@
 
             <div class="col-12">
                 <div class="everyday-card p-4">
-                    <h2 class="h5 fw-semibold mb-3">Section E — Variants (@_variants.Count)</h2>
+                    <h2 class="h5 fw-semibold mb-3">Section E â€” Variants (@_variants.Count)</h2>
 
                     @if (_variants.Count == 0)
                     {

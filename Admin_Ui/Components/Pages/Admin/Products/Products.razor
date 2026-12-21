@@ -5,7 +5,7 @@
 @inject NavigationManager Navigation
 @inject UiNotificationService Notifications
 
-<PageTitle>Products - EVERYDAY</PageTitle>
+<PageTitle>Products - TeeLove</PageTitle>
 
 <PermissionGate PermissionCode="PRODUCT_VIEW">
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
@@ -537,7 +537,7 @@
         {
             return item.MinVariantPrice.Value == item.MaxVariantPrice.Value
                 ? $"{item.MinVariantPrice.Value:N0} MMK"
-                : $"{item.MinVariantPrice.Value:N0} – {item.MaxVariantPrice.Value:N0} MMK";
+                : $"{item.MinVariantPrice.Value:N0} â€“ {item.MaxVariantPrice.Value:N0} MMK";
         }
 
         return $"{item.BasePrice:N0} MMK";
