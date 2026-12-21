@@ -88,3 +88,45 @@ public sealed class GetCustomerLoyaltyResponseModel
 
     public DateTime? LastSyncedAt { get; set; }
 }
+
+public sealed class GetCustomerRewardsRequestModel
+{
+}
+
+public sealed class CustomerRewardItemModel
+{
+    public string Id { get; set; } = string.Empty;
+
+    public string Name { get; set; } = string.Empty;
+
+    public string? Description { get; set; }
+
+    public decimal PointCost { get; set; }
+
+    public int StockQuantity { get; set; }
+
+    public bool IsActive { get; set; }
+}
+
+public sealed class GetCustomerRewardsResponseModel
+{
+    public bool IsEnabled { get; set; }
+
+    public decimal CurrentBalance { get; set; }
+
+    public IReadOnlyList<CustomerRewardItemModel> Rewards { get; set; } = Array.Empty<CustomerRewardItemModel>();
+}
+
+public sealed class ClaimCustomerRewardRequestModel
+{
+    public string RewardId { get; set; } = string.Empty;
+}
+
+public sealed class ClaimCustomerRewardResponseModel
+{
+    public string RewardId { get; set; } = string.Empty;
+
+    public decimal UpdatedBalance { get; set; }
+
+    public decimal LifetimePoints { get; set; }
+}

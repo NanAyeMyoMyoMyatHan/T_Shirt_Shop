@@ -12,6 +12,7 @@ using Customer_Api.Authentication;
 using Customer_Api.Services;
 using Customer_Domain;
 using Customer_Domain.Features.Customer.Auth;
+using Customer_Domain.Features.Customer.Profile;
 using T_Shirt_Shop_Database.AppDbContextModels;
 using T_Shirt_Shop_Shared;
 
@@ -52,6 +53,31 @@ try
     builder.Services.AddSingleton<ICustomerJwtTokenGenerator, CustomerJwtTokenGenerator>();
 
     builder.Services.AddDbContext<AppDbContext>(options => options.UseSqlServer(connectionString));
+
+    var loyaltySection = builder.Configuration.GetSection(CustomerLoyaltyOptions.SectionName);
+    var loyaltyOptions = loyaltySection.Get<CustomerLoyaltyOptions>();
+    builder.Services.Configure<CustomerLoyaltyOptions>(loyaltySection);
+    builder.Services.AddHttpClient(CustomerProfileService.LoyaltyHttpClientName, client =>
+    {
+        var baseUrl = loyaltyOptions?.BaseUrl?.Trim();
+        if (!string.IsNullOrWhiteSpace(baseUrl) && Uri.TryCreate(baseUrl, UriKind.Absolute, out var baseUri))
+        {
+            client.BaseAddress = baseUri;
+        }
+
+        if (!string.IsNullOrWhiteSpace(loyaltyOptions?.SystemId))
+        {
+            client.DefaultRequestHeaders.Add("x-system-id", loyaltyOptions.SystemId.Trim());
+        }
+
+        if (!string.IsNullOrWhiteSpace(loyaltyOptions?.ApiKey))
+        {
+            client.DefaultRequestHeaders.Add("x-api-key", loyaltyOptions.ApiKey.Trim());
+        }
+
+        client.Timeout = TimeSpan.FromSeconds(15);
+    });
+
     builder.AddServices();
 
     builder.Services.AddAuthentication(BearerJwtAuthenticationHandler.SchemeName)

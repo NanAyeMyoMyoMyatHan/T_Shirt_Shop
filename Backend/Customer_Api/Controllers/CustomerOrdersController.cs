@@ -11,11 +11,19 @@ namespace Customer_Api.Controllers;
 [Route("api/orders")]
 public sealed class CustomerOrdersController : ControllerBase
 {
-    private readonly ICustomerOrderService _orderService;
+    private const long MaxProofBytes = 5 * 1024 * 1024;
+    private static readonly HashSet<string> AllowedExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".jpg", ".jpeg", ".png", ".webp"
+    };
 
-    public CustomerOrdersController(ICustomerOrderService orderService)
+    private readonly ICustomerOrderService _orderService;
+    private readonly IConfiguration _configuration;
+
+    public CustomerOrdersController(ICustomerOrderService orderService, IConfiguration configuration)
     {
         _orderService = orderService;
+        _configuration = configuration;
     }
 
     [HttpGet]
@@ -62,5 +70,58 @@ public sealed class CustomerOrdersController : ControllerBase
 
         var result = await _orderService.PlaceOrderAsync(userId, request, cancellationToken);
         return this.ToActionResult(result);
+    }
+
+    [HttpPost("upload-proof")]
+    [RequestSizeLimit(MaxProofBytes)]
+    public async Task<IActionResult> UploadPaymentProof(
+        IFormFile? file,
+        CancellationToken cancellationToken)
+    {
+        var userId = User.GetAuthenticatedUserId();
+        if (userId <= 0)
+        {
+            return Unauthorized(Result<UploadPaymentProofResponseModel>.UnauthorizedError("Please sign in to upload payment proof."));
+        }
+
+        if (file is null || file.Length <= 0)
+        {
+            return BadRequest(Result<UploadPaymentProofResponseModel>.ValidationError("Please choose a receipt screenshot image."));
+        }
+
+        if (file.Length > MaxProofBytes)
+        {
+            return BadRequest(Result<UploadPaymentProofResponseModel>.ValidationError("Receipt image must be 5 MB or smaller."));
+        }
+
+        var extension = Path.GetExtension(file.FileName);
+        if (string.IsNullOrWhiteSpace(extension) || !AllowedExtensions.Contains(extension))
+        {
+            return BadRequest(Result<UploadPaymentProofResponseModel>.ValidationError("Allowed image formats: JPG, JPEG, PNG, WEBP."));
+        }
+
+        var uploadRootPath = _configuration["FileStorage:RootPath"];
+        if (string.IsNullOrWhiteSpace(uploadRootPath))
+        {
+            uploadRootPath = @"D:\T_Shirt_Shop_Uploads";
+        }
+
+        var paymentsFolder = Path.Combine(uploadRootPath, "payments");
+        Directory.CreateDirectory(paymentsFolder);
+
+        var fileName = $"{Guid.NewGuid():N}{extension.ToLowerInvariant()}";
+        var fullPath = Path.Combine(paymentsFolder, fileName);
+
+        await using (var stream = new FileStream(fullPath, FileMode.Create))
+        {
+            await file.CopyToAsync(stream, cancellationToken);
+        }
+
+        return Ok(Result<UploadPaymentProofResponseModel>.Success(
+            new UploadPaymentProofResponseModel
+            {
+                ScreenshotUrl = $"/uploads/payments/{fileName}"
+            },
+            "Payment receipt uploaded."));
     }
 }

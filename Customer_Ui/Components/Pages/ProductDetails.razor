@@ -575,6 +575,7 @@ else
             else
             {
                 _variantQuantities.Clear();
+                await JS.InvokeVoidAsync("history.back");
             }
         }
         finally

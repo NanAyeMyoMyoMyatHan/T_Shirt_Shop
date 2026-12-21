@@ -14,9 +14,20 @@ public sealed class PlaceOrderRequestModel
 
     public string ShippingMethod { get; set; } = "Standard";
 
-    public string PaymentMethod { get; set; } = "Cash on Delivery";
+    public string PaymentMethod { get; set; } = "COD";
 
     public string? Notes { get; set; }
+
+    public int PointsToRedeem { get; set; }
+
+    public string? TransactionReference { get; set; }
+
+    public string? ScreenshotUrl { get; set; }
+}
+
+public sealed class UploadPaymentProofResponseModel
+{
+    public string ScreenshotUrl { get; set; } = string.Empty;
 }
 
 public sealed class PlaceOrderResponseModel
@@ -26,6 +37,8 @@ public sealed class PlaceOrderResponseModel
     public string OrderNumber { get; set; } = string.Empty;
 
     public decimal TotalAmount { get; set; }
+
+    public decimal PointsDiscountAmount { get; set; }
 
     public string OrderStatus { get; set; } = string.Empty;
 }
@@ -107,6 +120,8 @@ public sealed class CustomerOrderDetailModel
 
     public decimal TotalAmount { get; set; }
 
+    public decimal EstimatedPointsEarned { get; set; }
+
     public IReadOnlyList<CustomerOrderItemModel> Items { get; set; } = Array.Empty<CustomerOrderItemModel>();
 
     public CustomerPaymentInfoModel? Payment { get; set; }
@@ -142,6 +157,8 @@ public sealed class CustomerPaymentInfoModel
     public string PaymentStatus { get; set; } = string.Empty;
 
     public string? TransactionReference { get; set; }
+
+    public string? ScreenshotUrl { get; set; }
 
     public DateTime? PaidAt { get; set; }
 }

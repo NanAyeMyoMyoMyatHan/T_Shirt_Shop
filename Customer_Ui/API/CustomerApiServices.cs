@@ -240,6 +240,45 @@ public sealed class CustomerApiServices
         SendAsync<PlaceOrderRequestModel, PlaceOrderResponseModel>(
             HttpMethod.Post, "api/orders/place", request, requiresAuth: true, null, cancellationToken);
 
+    public async Task<Result<UploadPaymentProofResponseModel>> UploadPaymentProofAsync(
+        Stream fileStream,
+        string fileName,
+        string contentType,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var client = _httpClientFactory.CreateClient(ApiClientName);
+            using var requestMessage = new HttpRequestMessage(HttpMethod.Post, "api/orders/upload-proof");
+
+            var session = _sessionStore.GetSession(_sessionAccessor.SessionId);
+            if (session is null || string.IsNullOrWhiteSpace(session.AccessToken))
+            {
+                return Result<UploadPaymentProofResponseModel>.UnauthorizedError("Your session has expired. Please sign in again.");
+            }
+
+            requestMessage.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.AccessToken);
+
+            using var content = new MultipartFormDataContent();
+            using var streamContent = new StreamContent(fileStream);
+            if (!string.IsNullOrWhiteSpace(contentType))
+            {
+                streamContent.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+            }
+
+            content.Add(streamContent, "file", fileName);
+            requestMessage.Content = content;
+
+            using var response = await client.SendAsync(requestMessage, cancellationToken);
+            var payload = await response.Content.ReadFromJsonAsync<Result<UploadPaymentProofResponseModel>>(cancellationToken: cancellationToken);
+            return payload ?? Result<UploadPaymentProofResponseModel>.SystemError("Unexpected response from server.");
+        }
+        catch (Exception)
+        {
+            return Result<UploadPaymentProofResponseModel>.SystemError("Could not upload receipt screenshot.");
+        }
+    }
+
     // Profile & Loyalty
     public Task<Result<GetCustomerAddressesResponseModel>> GetAddressesAsync(CancellationToken cancellationToken = default) =>
         SendAsync<object, GetCustomerAddressesResponseModel>(
@@ -260,6 +299,16 @@ public sealed class CustomerApiServices
     public Task<Result<GetCustomerLoyaltyResponseModel>> GetLoyaltyAsync(CancellationToken cancellationToken = default) =>
         SendAsync<object, GetCustomerLoyaltyResponseModel>(
             HttpMethod.Get, "api/profile/loyalty", null, requiresAuth: true, null, cancellationToken);
+
+    public Task<Result<GetCustomerRewardsResponseModel>> GetRewardsAsync(CancellationToken cancellationToken = default) =>
+        SendAsync<object, GetCustomerRewardsResponseModel>(
+            HttpMethod.Get, "api/profile/rewards", null, requiresAuth: true, null, cancellationToken);
+
+    public Task<Result<ClaimCustomerRewardResponseModel>> ClaimRewardAsync(
+        ClaimCustomerRewardRequestModel request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<ClaimCustomerRewardRequestModel, ClaimCustomerRewardResponseModel>(
+            HttpMethod.Post, "api/profile/rewards/claim", request, requiresAuth: true, null, cancellationToken);
 
     private async Task<Result<TResponse>> SendAsync<TRequest, TResponse>(
         HttpMethod method,

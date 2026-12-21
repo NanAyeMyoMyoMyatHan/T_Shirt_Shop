@@ -78,4 +78,34 @@ public sealed class CustomerProfileController : ControllerBase
         var result = await _profileService.GetLoyaltyAsync(userId, cancellationToken);
         return this.ToActionResult(result);
     }
+
+    [HttpGet("rewards")]
+    public async Task<IActionResult> GetRewards(
+        [FromQuery] GetCustomerRewardsRequestModel request,
+        CancellationToken cancellationToken)
+    {
+        var userId = User.GetAuthenticatedUserId();
+        if (userId <= 0)
+        {
+            return Unauthorized(Result<GetCustomerRewardsResponseModel>.UnauthorizedError("Please sign in to view rewards."));
+        }
+
+        var result = await _profileService.GetRewardsAsync(userId, cancellationToken);
+        return this.ToActionResult(result);
+    }
+
+    [HttpPost("rewards/claim")]
+    public async Task<IActionResult> ClaimReward(
+        [FromBody] ClaimCustomerRewardRequestModel request,
+        CancellationToken cancellationToken)
+    {
+        var userId = User.GetAuthenticatedUserId();
+        if (userId <= 0)
+        {
+            return Unauthorized(Result<ClaimCustomerRewardResponseModel>.UnauthorizedError("Please sign in to claim rewards."));
+        }
+
+        var result = await _profileService.ClaimRewardAsync(userId, request, cancellationToken);
+        return this.ToActionResult(result);
+    }
 }

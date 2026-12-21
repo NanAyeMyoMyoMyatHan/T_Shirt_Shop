@@ -135,12 +135,73 @@ else
                         {
                             <div class="col-6">
                                 <label class="p-3 rounded-3 border d-flex align-items-center gap-2 h-100" style="border-color: var(--tl-border) !important; cursor: pointer;">
-                                    <input type="radio" name="paymentMethod" checked="@(_formModel.PaymentMethod == method)" @onchange="() => _formModel.PaymentMethod = method" />
-                                    <span class="small fw-medium">@method</span>
+                                    <input type="radio" name="paymentMethod" checked="@(_formModel.PaymentMethod == method.Code)" @onchange="() => _formModel.PaymentMethod = method.Code" />
+                                    <span class="small fw-medium">@method.Label</span>
                                 </label>
                             </div>
                         }
                     </div>
+
+                    @if (_formModel.PaymentMethod == "MMQR")
+                    {
+                        <div class="mt-3 p-3 rounded-3 border" style="background-color: var(--tl-bg-primary); border-color: var(--tl-border) !important;">
+                            <div class="row g-3 align-items-center">
+                                <div class="col-12 col-sm-5 text-center">
+                                    <div class="p-3 bg-white rounded-3 border d-inline-block" style="border-color: var(--tl-border) !important;">
+                                        <svg width="150" height="150" viewBox="0 0 29 29" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="TeeLove MMQR Payment QR">
+                                            <rect width="29" height="29" fill="#FFFFFF" />
+                                            <path d="M1,1 h7 v7 h-7 z M2,2 v5 h5 v-5 z M3,3 h3 v3 h-3 z M21,1 h7 v7 h-7 z M22,2 v5 h5 v-5 z M23,3 h3 v3 h-3 z M1,21 h7 v7 h-7 z M2,22 v5 h5 v-5 z M3,23 h3 v3 h-3 z" fill="#573A2C" />
+                                            <path d="M10,2 h2 v2 h-2 z M14,2 h3 v1 h-3 z M10,5 h1 v3 h-1 z M13,5 h2 v2 h-2 z M17,4 h2 v3 h-2 z M2,10 h3 v2 h-3 z M7,10 h2 v1 h-2 z M11,10 h3 v3 h-3 z M16,10 h2 v2 h-2 z M20,10 h3 v2 h-3 z M25,10 h3 v3 h-3 z M2,14 h2 v3 h-2 z M6,13 h3 v2 h-3 z M11,15 h2 v2 h-2 z M15,14 h3 v3 h-3 z M20,14 h2 v3 h-2 z M24,15 h4 v2 h-4 z M10,19 h2 v3 h-2 z M14,19 h3 v2 h-3 z M19,19 h3 v3 h-3 z M24,19 h3 v2 h-3 z M10,24 h3 v3 h-3 z M15,23 h2 v4 h-2 z M19,24 h3 v2 h-3 z M24,23 h4 v4 h-4 z" fill="#3F3028" />
+                                        </svg>
+                                        <div class="small fw-semibold mt-2" style="color: var(--tl-brown-dark);">TeeLove MMQR</div>
+                                        <div class="small fw-bold" style="color: var(--tl-brown-primary);">@FinalTotal.ToString("N0") MMK</div>
+                                    </div>
+                                </div>
+
+                                <div class="col-12 col-sm-7">
+                                    <div class="small mb-3" style="color: var(--tl-text-secondary);">
+                                        Scan the MMQR code to pay <strong>@FinalTotal.ToString("N0") MMK</strong>, then upload your receipt screenshot and enter the last 3 digits of your Transaction ID.
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <label class="form-label tl-label" for="mmqrRefInput">Last 3 Digits of Transaction ID</label>
+                                        <InputText id="mmqrRefInput"
+                                                   class="form-control tl-input"
+                                                   maxlength="3"
+                                                   inputmode="numeric"
+                                                   @bind-Value="_formModel.TransactionReference"
+                                                   @oninput="OnTransactionRefInput"
+                                                   placeholder="e.g. 482" />
+                                        <ValidationMessage For="() => _formModel.TransactionReference" class="tl-validation" />
+                                    </div>
+
+                                    <div>
+                                        <label class="form-label tl-label" for="mmqrProofInput">Transaction Receipt Screenshot</label>
+                                        <InputFile id="mmqrProofInput"
+                                                   OnChange="HandleReceiptUploadAsync"
+                                                   accept=".jpg,.jpeg,.png,.webp"
+                                                   class="form-control form-control-sm tl-input"
+                                                   disabled="@(_isUploadingProof || _isSubmitting)" />
+
+                                        @if (_isUploadingProof)
+                                        {
+                                            <div class="small mt-1" style="color: var(--tl-text-secondary);">Uploading receipt...</div>
+                                        }
+                                        else if (!string.IsNullOrWhiteSpace(_formModel.ScreenshotUrl))
+                                        {
+                                            <div class="mt-2 d-flex align-items-center gap-2">
+                                                <img src="@ApiServices.ResolveAssetUrl(_formModel.ScreenshotUrl)"
+                                                     alt="Uploaded MMQR receipt"
+                                                     class="rounded border"
+                                                     style="width: 56px; height: 56px; object-fit: cover; border-color: var(--tl-border) !important;" />
+                                                <span class="small fw-medium" style="color: var(--tl-success);">Receipt uploaded</span>
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    }
                 </div>
             </div>
 
@@ -166,15 +227,67 @@ else
                         <span>@_cart.Subtotal.ToString("N0") MMK</span>
                     </div>
 
-                    <div class="d-flex justify-content-between small mb-3">
+                    <div class="d-flex justify-content-between small mb-2">
                         <span style="color: var(--tl-text-secondary);">Shipping Fee</span>
                         <span>@(ShippingFee == 0m ? "Free" : $"{ShippingFee:N0} MMK")</span>
                     </div>
 
-                    <div class="d-flex justify-content-between fw-bold fs-5 mb-4" style="color: var(--tl-brown-dark);">
+                    @if (_loyalty.IsEnabled && _loyalty.CurrentBalance >= 1)
+                    {
+                        <div class="p-3 rounded-3 border mb-3" style="background-color: var(--tl-bg-primary); border-color: var(--tl-border) !important;">
+                            <div class="form-check mb-2">
+                                <input id="useLoyaltyPointsCheck"
+                                       type="checkbox"
+                                       class="form-check-input"
+                                       checked="@_useLoyaltyPoints"
+                                       @onchange="ToggleLoyaltyPoints" />
+                                <label class="form-check-label small fw-medium" for="useLoyaltyPointsCheck">
+                                    Use Loyalty Points (Available: @_loyalty.CurrentBalance.ToString("N0") pts)
+                                </label>
+                            </div>
+
+                            @if (_useLoyaltyPoints)
+                            {
+                                <div class="d-flex align-items-center gap-2">
+                                    <input type="number"
+                                           min="1"
+                                           max="@MaxRedeemablePoints"
+                                           class="form-control form-control-sm tl-input"
+                                           style="max-width: 110px;"
+                                           value="@_pointsToRedeem"
+                                           @onchange="OnPointsToRedeemChanged" />
+                                    <span class="small" style="color: var(--tl-text-secondary);">
+                                        pts (&minus;@PointsDiscountAmount.ToString("N0") MMK)
+                                    </span>
+                                </div>
+                            }
+                        </div>
+                    }
+
+                    @if (PointsDiscountAmount > 0m)
+                    {
+                        <div class="d-flex justify-content-between small mb-2" style="color: var(--tl-success);">
+                            <span>Loyalty Points Discount</span>
+                            <span>&minus;@PointsDiscountAmount.ToString("N0") MMK</span>
+                        </div>
+                    }
+
+                    <div class="d-flex justify-content-between fw-bold fs-5 mb-2" style="color: var(--tl-brown-dark);">
                         <span>Total</span>
-                        <span>@((_cart.Subtotal + ShippingFee).ToString("N0")) MMK</span>
+                        <span>@FinalTotal.ToString("N0") MMK</span>
                     </div>
+
+                    @if (_loyalty.IsEnabled)
+                    {
+                        <div class="d-flex justify-content-between small mb-4 px-2 py-2 rounded-3" style="background-color: var(--tl-bg-secondary); color: var(--tl-brown-dark);">
+                            <span>Estimated Points to Earn</span>
+                            <span class="fw-semibold">+@EstimatedPointsEarned.ToString("N0") pts</span>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="mb-4"></div>
+                    }
 
                     <button type="submit" class="btn tl-btn-primary w-100" disabled="@_isSubmitting">
                         @(_isSubmitting ? "Placing Order..." : "Place Order")
@@ -186,16 +299,24 @@ else
 }
 
 @code {
-    private static readonly string[] PaymentMethods = { "Cash on Delivery", "KBZPay", "WavePay", "Bank Transfer" };
+    private static readonly (string Code, string Label)[] PaymentMethods =
+    {
+        ("COD", "Cash on Delivery (COD)"),
+        ("MMQR", "MMQR")
+    };
     private static readonly Regex DisallowedNameChars = new(@"[^A-Za-z\s.'-]", RegexOptions.Compiled);
     private static readonly Regex DisallowedPhoneChars = new(@"[^0-9]", RegexOptions.Compiled);
 
     private readonly CheckoutFormModel _formModel = new();
     private GetCartResponseModel _cart = new();
+    private GetCustomerLoyaltyResponseModel _loyalty = new();
     private List<CustomerAddressModel> _savedAddresses = new();
     private int? _selectedAddressId;
+    private bool _useLoyaltyPoints;
+    private int _pointsToRedeem;
     private bool _isLoading = true;
     private bool _isSubmitting;
+    private bool _isUploadingProof;
     private string? _errorMessage;
 
     private decimal ShippingFee =>
@@ -203,18 +324,36 @@ else
             ? 5500m
             : (_cart.Subtotal >= 50000m ? 0m : 3000m);
 
+    private int MaxRedeemablePoints =>
+        Math.Min((int)Math.Floor(_loyalty.CurrentBalance), (int)Math.Floor(_cart.Subtotal / 100m));
+
+    private decimal PointsDiscountAmount =>
+        _useLoyaltyPoints ? Math.Min(_pointsToRedeem, MaxRedeemablePoints) * 100m : 0m;
+
+    private decimal FinalTotal =>
+        Math.Max(0m, _cart.Subtotal - PointsDiscountAmount) + ShippingFee;
+
+    private decimal EstimatedPointsEarned =>
+        Math.Floor(FinalTotal / 1000m);
+
     protected override async Task OnInitializedAsync()
     {
         var cartTask = ApiServices.GetCartAsync();
         var addrTask = ApiServices.GetAddressesAsync();
         var meTask = ApiServices.GetCurrentCustomerAsync();
+        var loyaltyTask = ApiServices.GetLoyaltyAsync();
 
-        await Task.WhenAll(cartTask, addrTask, meTask);
+        await Task.WhenAll(cartTask, addrTask, meTask, loyaltyTask);
 
         if (cartTask.Result.IsSuccess && cartTask.Result.Data is not null)
         {
             _cart = cartTask.Result.Data;
             StorefrontState.SetCartCount(_cart.TotalItems);
+        }
+
+        if (loyaltyTask.Result.IsSuccess && loyaltyTask.Result.Data is not null)
+        {
+            _loyalty = loyaltyTask.Result.Data;
         }
 
         if (addrTask.Result.IsSuccess && addrTask.Result.Data is not null)
@@ -256,9 +395,83 @@ else
         _formModel.PhoneNumber = DisallowedPhoneChars.Replace(args.Value?.ToString() ?? string.Empty, string.Empty);
     }
 
+    private void ToggleLoyaltyPoints(ChangeEventArgs args)
+    {
+        _useLoyaltyPoints = args.Value is bool b && b;
+        _pointsToRedeem = _useLoyaltyPoints ? MaxRedeemablePoints : 0;
+    }
+
+    private void OnPointsToRedeemChanged(ChangeEventArgs args)
+    {
+        var parsed = int.TryParse(args.Value?.ToString(), out var value) ? value : 0;
+        _pointsToRedeem = Math.Clamp(parsed, 1, Math.Max(1, MaxRedeemablePoints));
+    }
+
+    private void OnTransactionRefInput(ChangeEventArgs args)
+    {
+        var digits = DisallowedPhoneChars.Replace(args.Value?.ToString() ?? string.Empty, string.Empty);
+        _formModel.TransactionReference = digits.Length > 3 ? digits[..3] : digits;
+    }
+
+    private async Task HandleReceiptUploadAsync(InputFileChangeEventArgs args)
+    {
+        var file = args.File;
+        if (file is null)
+        {
+            return;
+        }
+
+        const long maxFileBytes = 5 * 1024 * 1024;
+        if (file.Size > maxFileBytes)
+        {
+            Notifications.ShowWarning("Receipt image must be 5 MB or smaller.");
+            return;
+        }
+
+        _isUploadingProof = true;
+        try
+        {
+            await using var stream = file.OpenReadStream(maxFileBytes);
+            var uploadResult = await ApiServices.UploadPaymentProofAsync(stream, file.Name, file.ContentType);
+            if (uploadResult.IsSuccess && uploadResult.Data is not null)
+            {
+                _formModel.ScreenshotUrl = uploadResult.Data.ScreenshotUrl;
+                Notifications.ShowSuccess("Receipt screenshot uploaded.");
+            }
+            else
+            {
+                Notifications.ShowError(uploadResult.Message);
+            }
+        }
+        catch (Exception)
+        {
+            Notifications.ShowError("Could not read the selected receipt image. Please try again.");
+        }
+        finally
+        {
+            _isUploadingProof = false;
+        }
+    }
+
     private async Task PlaceOrderAsync()
     {
         _errorMessage = null;
+        if (_formModel.PaymentMethod == "MMQR")
+        {
+            var refDigits = _formModel.TransactionReference?.Trim() ?? string.Empty;
+            if (!Regex.IsMatch(refDigits, @"^[0-9]{3}$"))
+            {
+                _errorMessage = "Please enter the last 3 digits of your MMQR transaction ID.";
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(_formModel.ScreenshotUrl))
+            {
+                _errorMessage = "Please upload your MMQR transaction receipt screenshot.";
+                return;
+            }
+        }
+
         _isSubmitting = true;
 
         try
@@ -271,7 +484,10 @@ else
                 ShippingAddress = _formModel.ShippingAddress.Trim(),
                 ShippingMethod = _formModel.ShippingMethod,
                 PaymentMethod = _formModel.PaymentMethod,
-                Notes = _formModel.Notes
+                Notes = _formModel.Notes,
+                PointsToRedeem = _useLoyaltyPoints ? Math.Min(_pointsToRedeem, MaxRedeemablePoints) : 0,
+                TransactionReference = _formModel.PaymentMethod == "MMQR" ? _formModel.TransactionReference?.Trim() : null,
+                ScreenshotUrl = _formModel.PaymentMethod == "MMQR" ? _formModel.ScreenshotUrl : null
             });
 
             if (!result.IsSuccess || result.Data is null)
@@ -305,7 +521,11 @@ else
 
         public string ShippingMethod { get; set; } = "Standard";
 
-        public string PaymentMethod { get; set; } = "Cash on Delivery";
+        public string PaymentMethod { get; set; } = "COD";
+
+        public string? TransactionReference { get; set; }
+
+        public string? ScreenshotUrl { get; set; }
 
         public string? Notes { get; set; }
     }

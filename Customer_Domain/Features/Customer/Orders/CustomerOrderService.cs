@@ -30,14 +30,14 @@ public sealed partial class CustomerOrderService : ICustomerOrderService
     private const decimal FreeShippingThreshold = 50000m;
     private const decimal StandardShippingFee = 3000m;
     private const decimal ExpressShippingFee = 5500m;
+    private const decimal MmkPerPointDiscount = 100m;
+    private const decimal MmkPerEarnedPoint = 1000m;
+    private const string LoyaltyEnabledSettingKey = "Loyalty:IsEnabled";
 
     private static readonly HashSet<string> SupportedPaymentMethods = new(StringComparer.OrdinalIgnoreCase)
     {
-        "Cash on Delivery",
         "COD",
-        "KBZPay",
-        "WavePay",
-        "Bank Transfer"
+        "MMQR"
     };
 
     [GeneratedRegex(@"^[A-Za-z\s.'-]+$")]
@@ -45,6 +45,9 @@ public sealed partial class CustomerOrderService : ICustomerOrderService
 
     [GeneratedRegex(@"^[0-9]+$")]
     private static partial Regex DigitsOnlyPattern();
+
+    [GeneratedRegex(@"^[0-9]{3}$")]
+    private static partial Regex Last3DigitsPattern();
 
     private readonly AppDbContext _database;
     private readonly ILogger<CustomerOrderService> _logger;
@@ -92,10 +95,27 @@ public sealed partial class CustomerOrderService : ICustomerOrderService
                 return Result<PlaceOrderResponseModel>.ValidationError("Delivery address is required.");
             }
 
-            var paymentMethod = request.PaymentMethod?.Trim() ?? string.Empty;
+            var paymentMethod = request.PaymentMethod?.Trim().ToUpperInvariant() ?? string.Empty;
             if (!SupportedPaymentMethods.Contains(paymentMethod))
             {
-                return Result<PlaceOrderResponseModel>.ValidationError("Please select a supported payment method.");
+                return Result<PlaceOrderResponseModel>.ValidationError("Please select COD or MMQR as your payment method.");
+            }
+
+            var transactionRef = request.TransactionReference?.Trim() ?? string.Empty;
+            var screenshotUrl = request.ScreenshotUrl?.Trim() ?? string.Empty;
+            if (string.Equals(paymentMethod, "MMQR", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!Last3DigitsPattern().IsMatch(transactionRef))
+                {
+                    return Result<PlaceOrderResponseModel>.ValidationError(
+                        "Please enter the last 3 digits of your MMQR transaction ID.");
+                }
+
+                if (string.IsNullOrWhiteSpace(screenshotUrl))
+                {
+                    return Result<PlaceOrderResponseModel>.ValidationError(
+                        "Please upload your MMQR transaction receipt screenshot.");
+                }
             }
 
             var cart = await _database.TblCarts
@@ -175,8 +195,50 @@ public sealed partial class CustomerOrderService : ICustomerOrderService
             }
 
             var shippingFee = CalculateShippingFee(itemsSubtotal, request.ShippingMethod);
-            var totalAmount = itemsSubtotal + shippingFee;
             var now = DateTime.UtcNow;
+
+            decimal discountAmount = 0m;
+            int pointsRedeemed = 0;
+            var orderNotes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim();
+
+            if (request.PointsToRedeem > 0)
+            {
+                var setting = await _database.TblSystemSettings
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(s => s.SettingKey == LoyaltyEnabledSettingKey, cancellationToken);
+
+                var isLoyaltyEnabled = setting is null
+                    || (bool.TryParse(setting.SettingValue, out var parsedEnabled) && parsedEnabled);
+
+                if (!isLoyaltyEnabled)
+                {
+                    return Result<PlaceOrderResponseModel>.ValidationError("Loyalty point redemption is currently disabled.");
+                }
+
+                var loyalty = await _database.TblCustomerLoyaltyPoints
+                    .FirstOrDefaultAsync(l => l.UserId == userId, cancellationToken);
+
+                if (loyalty is null || loyalty.CurrentBalance < request.PointsToRedeem)
+                {
+                    return Result<PlaceOrderResponseModel>.ValidationError("Insufficient loyalty points balance.");
+                }
+
+                var maxRedeemable = (int)Math.Floor(itemsSubtotal / MmkPerPointDiscount);
+                pointsRedeemed = Math.Min(request.PointsToRedeem, maxRedeemable);
+                if (pointsRedeemed > 0)
+                {
+                    discountAmount = pointsRedeemed * MmkPerPointDiscount;
+                    loyalty.CurrentBalance -= pointsRedeemed;
+                    loyalty.UpdatedAt = now;
+
+                    var loyaltyNote = $"[Loyalty: Redeemed {pointsRedeemed} pts (-{discountAmount:N0} MMK)]";
+                    orderNotes = string.IsNullOrWhiteSpace(orderNotes)
+                        ? loyaltyNote
+                        : $"{orderNotes} | {loyaltyNote}";
+                }
+            }
+
+            var totalAmount = Math.Max(0m, itemsSubtotal - discountAmount) + shippingFee;
             var orderNumber = $"TL-{now:yyyyMMdd}-{Random.Shared.Next(1000, 9999)}";
 
             var order = new TblOrder
@@ -190,7 +252,7 @@ public sealed partial class CustomerOrderService : ICustomerOrderService
                 TotalAmount = totalAmount,
                 OrderStatus = "Pending",
                 OrderSource = "Online",
-                Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim(),
+                Notes = orderNotes,
                 CreatedAt = now
             };
 
@@ -203,6 +265,8 @@ public sealed partial class CustomerOrderService : ICustomerOrderService
             {
                 PaymentMethod = paymentMethod,
                 Amount = totalAmount,
+                TransactionReference = string.Equals(paymentMethod, "MMQR", StringComparison.OrdinalIgnoreCase) ? transactionRef : null,
+                ScreenshotUrl = string.Equals(paymentMethod, "MMQR", StringComparison.OrdinalIgnoreCase) ? screenshotUrl : null,
                 PaymentStatus = "Pending",
                 CreatedAt = now
             });
@@ -231,6 +295,7 @@ public sealed partial class CustomerOrderService : ICustomerOrderService
                     OrderId = order.OrderId,
                     OrderNumber = order.OrderNumber,
                     TotalAmount = order.TotalAmount,
+                    PointsDiscountAmount = discountAmount,
                     OrderStatus = order.OrderStatus
                 },
                 "Thank you! Your TeeLove order has been placed.");
@@ -404,6 +469,7 @@ public sealed partial class CustomerOrderService : ICustomerOrderService
                         Notes = order.Notes,
                         CancelReason = order.CancelReason,
                         TotalAmount = order.TotalAmount,
+                        EstimatedPointsEarned = Math.Floor(order.TotalAmount / MmkPerEarnedPoint),
                         Items = items.Select(i => new CustomerOrderItemModel
                         {
                             OrderItemId = i.OrderItemId,
@@ -424,6 +490,7 @@ public sealed partial class CustomerOrderService : ICustomerOrderService
                                 Amount = payment.Amount,
                                 PaymentStatus = payment.PaymentStatus,
                                 TransactionReference = payment.TransactionReference,
+                                ScreenshotUrl = payment.ScreenshotUrl,
                                 PaidAt = payment.PaidAt
                             }
                     }
