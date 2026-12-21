@@ -44,7 +44,7 @@
                         </a>
                         <button type="button"
                                 class="btn btn-sm everyday-btn-outline"
-                                @onclick="HandleLogoutAsync"
+                                @onclick="OpenLogoutConfirm"
                                 disabled="@_isLoggingOut">
                             @(_isLoggingOut ? "Signing out..." : "Logout")
                         </button>
@@ -64,6 +64,16 @@
 
 <AppNotificationHost />
 
+<AppConfirmModal IsOpen="_isLogoutConfirmOpen"
+                 Title="Confirm Logout"
+                 Message="Are you sure you want to logout?"
+                 ConfirmText="Yes, Logout"
+                 CancelText="Cancel"
+                 IsDanger="true"
+                 IsBusy="_isLoggingOut"
+                 OnConfirm="HandleLogoutAsync"
+                 OnCancel="CloseLogoutConfirm" />
+
 <div id="blazor-error-ui">
     An unhandled error has occurred.
     <a href="" class="reload">Reload</a>
@@ -72,6 +82,17 @@
 
 @code {
     private bool _isLoggingOut;
+    private bool _isLogoutConfirmOpen;
+
+    private void OpenLogoutConfirm() => _isLogoutConfirmOpen = true;
+
+    private void CloseLogoutConfirm()
+    {
+        if (!_isLoggingOut)
+        {
+            _isLogoutConfirmOpen = false;
+        }
+    }
 
     private static string GetInitials(string? displayName)
     {

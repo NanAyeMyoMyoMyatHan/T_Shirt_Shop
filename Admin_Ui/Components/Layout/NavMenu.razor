@@ -135,13 +135,13 @@
                 </div>
 
                 <div class="nav-item px-3 mt-3">
-                    <a class="nav-link" href="/bff/logout">
+                    <button type="button" class="nav-link w-100 text-start border-0 bg-transparent" @onclick="OpenLogoutConfirm">
                         <svg class="nav-icon" width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
                             <path fill-rule="evenodd" d="M10 12.5a.5.5 0 0 1-.5.5h-8a.5.5 0 0 1-.5-.5v-9a.5.5 0 0 1 .5-.5h8a.5.5 0 0 1 .5.5v2a.5.5 0 0 0 1 0v-2A1.5 1.5 0 0 0 9.5 2h-8A1.5 1.5 0 0 0 0 3.5v9A1.5 1.5 0 0 0 1.5 14h8a1.5 1.5 0 0 0 1.5-1.5v-2a.5.5 0 0 0-1 0v2z"/>
                             <path fill-rule="evenodd" d="M15.854 8.354a.5.5 0 0 0 0-.708l-3-3a.5.5 0 0 0-.708.708L14.293 7.5H5.5a.5.5 0 0 0 0 1h8.793l-2.147 2.146a.5.5 0 0 0 .708.708l3-3z"/>
                         </svg>
                         Logout
-                    </a>
+                    </button>
                 </div>
             </Authorized>
             <NotAuthorized>
@@ -154,3 +154,26 @@
         </AuthorizeView>
     </nav>
 </div>
+
+<AppConfirmModal IsOpen="_isLogoutConfirmOpen"
+                 Title="Confirm Logout"
+                 Message="Are you sure you want to logout?"
+                 ConfirmText="Yes, Logout"
+                 CancelText="Cancel"
+                 IsDanger="true"
+                 OnConfirm="ConfirmLogout"
+                 OnCancel="() => _isLogoutConfirmOpen = false" />
+
+@inject NavigationManager Navigation
+
+@code {
+    private bool _isLogoutConfirmOpen;
+
+    private void OpenLogoutConfirm() => _isLogoutConfirmOpen = true;
+
+    private void ConfirmLogout()
+    {
+        _isLogoutConfirmOpen = false;
+        Navigation.NavigateTo("/bff/logout", forceLoad: true);
+    }
+}

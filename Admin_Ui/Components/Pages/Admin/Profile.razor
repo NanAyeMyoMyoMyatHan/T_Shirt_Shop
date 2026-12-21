@@ -38,7 +38,13 @@
     {
         <section class="prof-card prof-identity">
             <div class="prof-photo-wrap">
-                @if (!string.IsNullOrWhiteSpace(_currentAdmin.User.ProfileImageUrl))
+                @if (!string.IsNullOrWhiteSpace(_pendingPhotoPreviewUrl))
+                {
+                    <img class="prof-photo"
+                         src="@_pendingPhotoPreviewUrl"
+                         alt="Selected profile photo preview" />
+                }
+                else if (!string.IsNullOrWhiteSpace(_currentAdmin.User.ProfileImageUrl))
                 {
                     <img class="prof-photo"
                          src="@ApiServices.ResolveAssetUrl(_currentAdmin.User.ProfileImageUrl)"
@@ -85,7 +91,24 @@
                         @(_currentAdmin.User.IsActive ? "Active" : "Disabled")
                     </span>
                 </div>
-                <p class="prof-photo-note">Click the pencil icon on your photo to upload a new one. JPG, JPEG, PNG, or WEBP up to 5 MB.</p>
+                <p class="prof-photo-note">Click the pencil icon on your photo to choose a new one, then click Update Photo. JPG, JPEG, PNG, or WEBP up to 5 MB.</p>
+                @if (_pendingPhotoFile is not null)
+                {
+                    <div class="d-flex gap-2 mt-2">
+                        <button type="button"
+                                class="btn btn-sm everyday-btn-accent"
+                                disabled="@_isUploadingPhoto"
+                                @onclick="UploadSelectedPhotoAsync">
+                            @(_isUploadingPhoto ? "Updating..." : "Update Photo")
+                        </button>
+                        <button type="button"
+                                class="btn btn-sm everyday-btn-outline"
+                                disabled="@_isUploadingPhoto"
+                                @onclick="ClearPendingPhoto">
+                            Cancel
+                        </button>
+                    </div>
+                }
             </div>
         </section>
 
@@ -172,6 +195,8 @@
     private bool _isLoading = true;
     private bool _isUploadingPhoto;
     private int _photoInputKey;
+    private IBrowserFile? _pendingPhotoFile;
+    private string? _pendingPhotoPreviewUrl;
 
     protected override async Task OnInitializedAsync()
     {
@@ -227,11 +252,45 @@
             return;
         }
 
-        _isUploadingPhoto = true;
         try
         {
             await using var stream = file.OpenReadStream(MaxProfilePhotoBytes);
-            var result = await ApiServices.UploadAdminProfilePhotoAsync(stream, file.Name, file.ContentType);
+            using var memory = new MemoryStream();
+            await stream.CopyToAsync(memory);
+            var contentType = string.IsNullOrWhiteSpace(file.ContentType) ? "image/png" : file.ContentType;
+            _pendingPhotoPreviewUrl = $"data:{contentType};base64,{Convert.ToBase64String(memory.ToArray())}";
+            _pendingPhotoFile = file;
+        }
+        catch (Exception)
+        {
+            Notifications.ShowError("Could not preview the selected photo. Please try again.");
+            _photoInputKey++;
+        }
+    }
+
+    private void ClearPendingPhoto()
+    {
+        _pendingPhotoFile = null;
+        _pendingPhotoPreviewUrl = null;
+        _photoInputKey++;
+    }
+
+    private async Task UploadSelectedPhotoAsync()
+    {
+        if (_isUploadingPhoto || _pendingPhotoFile is null)
+        {
+            return;
+        }
+
+        _isUploadingPhoto = true;
+        try
+        {
+            await using var stream = _pendingPhotoFile.OpenReadStream(MaxProfilePhotoBytes);
+            var result = await ApiServices.UploadAdminProfilePhotoAsync(
+                stream,
+                _pendingPhotoFile.Name,
+                _pendingPhotoFile.ContentType);
+
             if (result.IsSuccess && result.Data is not null)
             {
                 if (_currentAdmin is not null)
@@ -239,6 +298,8 @@
                     _currentAdmin.User.ProfileImageUrl = result.Data.ProfileImageUrl;
                 }
 
+                _pendingPhotoFile = null;
+                _pendingPhotoPreviewUrl = null;
                 await AuthStateProvider.RefreshProfileAsync();
                 Notifications.ShowSuccess(result.Message);
             }
@@ -249,7 +310,7 @@
         }
         catch (Exception)
         {
-            Notifications.ShowError("Could not read the selected photo. Please try again.");
+            Notifications.ShowError("Could not upload the selected photo. Please try again.");
         }
         finally
         {
