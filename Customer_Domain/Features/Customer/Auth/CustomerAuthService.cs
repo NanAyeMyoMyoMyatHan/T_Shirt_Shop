@@ -439,6 +439,57 @@ public sealed class CustomerAuthService : ICustomerAuthService
         }
     }
 
+    public async Task<Result<UploadCustomerProfilePhotoResponseModel>> UpdateProfilePhotoAsync(
+        int userId,
+        string profileImageUrl,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var userIdValidation = _validationPolicy.ValidateUserId(userId);
+            if (!userIdValidation.IsSuccess)
+            {
+                return Result<UploadCustomerProfilePhotoResponseModel>.UnauthorizedError(userIdValidation.Message);
+            }
+
+            if (string.IsNullOrWhiteSpace(profileImageUrl))
+            {
+                return Result<UploadCustomerProfilePhotoResponseModel>.ValidationError("Profile photo path is required.");
+            }
+
+            var user = await _database.TblUsers
+                .FirstOrDefaultAsync(item => item.UserId == userId && !item.IsDeleted && item.IsActive, cancellationToken);
+
+            if (user is null)
+            {
+                return Result<UploadCustomerProfilePhotoResponseModel>.NotFoundError("Customer account not found.");
+            }
+
+            user.ProfileImageUrl = profileImageUrl.Trim();
+            user.UpdatedAt = DateTime.UtcNow;
+            await _database.SaveChangesAsync(cancellationToken);
+
+            _logger.LogInformation(
+                "[Customer_Domain] UpdateProfilePhotoAsync => Customer profile photo updated. UserId={UserId}",
+                userId);
+
+            return Result<UploadCustomerProfilePhotoResponseModel>.Success(
+                new UploadCustomerProfilePhotoResponseModel
+                {
+                    Customer = MapCustomerInfo(user)
+                },
+                "Your profile photo has been updated.");
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(
+                exception,
+                "[Customer_Domain] UpdateProfilePhotoAsync => Failed updating profile photo. UserId={UserId}",
+                userId);
+            return Result<UploadCustomerProfilePhotoResponseModel>.SystemError("Could not update your profile photo.");
+        }
+    }
+
     public async Task<bool> IsTokenRevokedAsync(string jti, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(jti))

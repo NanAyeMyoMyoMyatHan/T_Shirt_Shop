@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Http;
+
 namespace Customer_Model.Features.Auth;
 
 public sealed class CustomerLoginRequestModel
@@ -109,6 +111,16 @@ public sealed class ChangeCustomerPasswordRequestModel
 public sealed class ChangeCustomerPasswordResponseModel
 {
     public bool IsChanged { get; set; }
+}
+
+public sealed class UploadCustomerProfilePhotoRequestModel
+{
+    public IFormFile? Photo { get; set; }
+}
+
+public sealed class UploadCustomerProfilePhotoResponseModel
+{
+    public CustomerUserInfoModel Customer { get; set; } = new();
 }
 
 public sealed class GeneratedCustomerJwtToken

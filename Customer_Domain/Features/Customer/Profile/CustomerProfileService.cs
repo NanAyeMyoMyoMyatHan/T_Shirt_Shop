@@ -36,6 +36,8 @@ public sealed partial class CustomerProfileService : ICustomerProfileService
     [GeneratedRegex(@"^[0-9]+$")]
     private static partial Regex DigitsOnlyPattern();
 
+    private const string LoyaltyEnabledSettingKey = "Loyalty:IsEnabled";
+
     private readonly AppDbContext _database;
     private readonly ILogger<CustomerProfileService> _logger;
 
@@ -225,6 +227,23 @@ public sealed partial class CustomerProfileService : ICustomerProfileService
                 return Result<GetCustomerLoyaltyResponseModel>.UnauthorizedError("Please sign in to view loyalty points.");
             }
 
+            var setting = await _database.TblSystemSettings
+                .AsNoTracking()
+                .FirstOrDefaultAsync(s => s.SettingKey == LoyaltyEnabledSettingKey, cancellationToken);
+
+            var isEnabled = setting is null
+                || (bool.TryParse(setting.SettingValue, out var parsed) && parsed);
+
+            if (!isEnabled)
+            {
+                return Result<GetCustomerLoyaltyResponseModel>.Success(
+                    new GetCustomerLoyaltyResponseModel
+                    {
+                        IsEnabled = false
+                    },
+                    "Loyalty point system is currently disabled.");
+            }
+
             var loyalty = await _database.TblCustomerLoyaltyPoints
                 .AsNoTracking()
                 .FirstOrDefaultAsync(l => l.UserId == userId, cancellationToken);
@@ -234,6 +253,7 @@ public sealed partial class CustomerProfileService : ICustomerProfileService
                 return Result<GetCustomerLoyaltyResponseModel>.Success(
                     new GetCustomerLoyaltyResponseModel
                     {
+                        IsEnabled = true,
                         CurrentBalance = 0m,
                         LifetimePoints = 0m,
                         RedeemedPoints = 0m,
@@ -253,6 +273,7 @@ public sealed partial class CustomerProfileService : ICustomerProfileService
             return Result<GetCustomerLoyaltyResponseModel>.Success(
                 new GetCustomerLoyaltyResponseModel
                 {
+                    IsEnabled = true,
                     CurrentBalance = loyalty.CurrentBalance,
                     LifetimePoints = loyalty.LifetimePoints,
                     RedeemedPoints = redeemed,

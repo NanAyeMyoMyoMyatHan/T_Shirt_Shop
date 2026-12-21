@@ -33,5 +33,10 @@ public interface ICustomerAuthService
         ChangeCustomerPasswordRequestModel request,
         CancellationToken cancellationToken = default);
 
+    Task<Result<UploadCustomerProfilePhotoResponseModel>> UpdateProfilePhotoAsync(
+        int userId,
+        string profileImageUrl,
+        CancellationToken cancellationToken = default);
+
     Task<bool> IsTokenRevokedAsync(string jti, CancellationToken cancellationToken = default);
 }

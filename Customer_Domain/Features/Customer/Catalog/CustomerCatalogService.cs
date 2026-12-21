@@ -59,6 +59,12 @@ public sealed class CustomerCatalogService : ICustomerCatalogService
                 .ThenBy(i => i.DisplayOrder)
                 .ToListAsync(cancellationToken);
 
+            var categories = await _database.TblCategories
+                .AsNoTracking()
+                .Where(c => c.IsActive && !c.IsDeleted)
+                .OrderBy(c => c.CategoryId)
+                .ToListAsync(cancellationToken);
+
             var colors = await _database.TblColors
                 .AsNoTracking()
                 .Where(c => !c.IsDeleted)
@@ -71,10 +77,11 @@ public sealed class CustomerCatalogService : ICustomerCatalogService
                 .OrderBy(s => s.SizeId)
                 .ToListAsync(cancellationToken);
 
+            var categoryLookup = categories.ToDictionary(c => c.CategoryId);
             var colorLookup = colors.ToDictionary(c => c.ColorId);
             var sizeLookup = sizes.ToDictionary(s => s.SizeId);
 
-            var summaries = BuildProductSummaries(products, variants, images, colorLookup, sizeLookup);
+            var summaries = BuildProductSummaries(products, variants, images, categoryLookup, colorLookup, sizeLookup);
 
             IEnumerable<CustomerProductSummaryModel> filtered = summaries;
 
@@ -84,7 +91,13 @@ public sealed class CustomerCatalogService : ICustomerCatalogService
                 filtered = filtered.Where(p =>
                     p.ProductName.Contains(term, StringComparison.OrdinalIgnoreCase)
                     || (p.Description != null && p.Description.Contains(term, StringComparison.OrdinalIgnoreCase))
-                    || (p.ProductCode != null && p.ProductCode.Contains(term, StringComparison.OrdinalIgnoreCase)));
+                    || (p.ProductCode != null && p.ProductCode.Contains(term, StringComparison.OrdinalIgnoreCase))
+                    || (p.CategoryName != null && p.CategoryName.Contains(term, StringComparison.OrdinalIgnoreCase)));
+            }
+
+            if (request.CategoryId.HasValue && request.CategoryId.Value > 0)
+            {
+                filtered = filtered.Where(p => p.CategoryId == request.CategoryId.Value);
             }
 
             if (request.ColorId.HasValue && request.ColorId.Value > 0)
@@ -126,6 +139,11 @@ public sealed class CustomerCatalogService : ICustomerCatalogService
                 new GetCustomerProductsResponseModel
                 {
                     Products = paged,
+                    AvailableCategories = categories.Select(c => new CustomerCategoryOptionModel
+                    {
+                        CategoryId = c.CategoryId,
+                        CategoryName = c.CategoryName
+                    }).ToList(),
                     AvailableColors = colors.Select(c => new CustomerColorOptionModel
                     {
                         ColorId = c.ColorId,
@@ -194,6 +212,12 @@ public sealed class CustomerCatalogService : ICustomerCatalogService
                 .Where(s => !s.IsDeleted)
                 .ToListAsync(cancellationToken);
 
+            var categories = await _database.TblCategories
+                .AsNoTracking()
+                .Where(c => c.IsActive && !c.IsDeleted)
+                .ToListAsync(cancellationToken);
+
+            var categoryLookup = categories.ToDictionary(c => c.CategoryId);
             var colorLookup = colors.ToDictionary(c => c.ColorId);
             var sizeLookup = sizes.ToDictionary(s => s.SizeId);
 
@@ -256,6 +280,7 @@ public sealed class CustomerCatalogService : ICustomerCatalogService
                 relatedEntities,
                 relatedVariants,
                 relatedImages,
+                categoryLookup,
                 colorLookup,
                 sizeLookup);
 
@@ -295,6 +320,7 @@ public sealed class CustomerCatalogService : ICustomerCatalogService
         List<TblProduct> products,
         List<TblProductVariant> variants,
         List<TblProductImage> images,
+        Dictionary<int, TblCategory> categoryLookup,
         Dictionary<int, TblColor> colorLookup,
         Dictionary<int, TblSize> sizeLookup)
     {
@@ -344,6 +370,10 @@ public sealed class CustomerCatalogService : ICustomerCatalogService
             result.Add(new CustomerProductSummaryModel
             {
                 ProductId = product.ProductId,
+                CategoryId = product.CategoryId,
+                CategoryName = product.CategoryId.HasValue && categoryLookup.TryGetValue(product.CategoryId.Value, out var cat)
+                    ? cat.CategoryName
+                    : null,
                 ProductName = product.ProductName,
                 ProductCode = product.ProductCode,
                 Description = product.Description,

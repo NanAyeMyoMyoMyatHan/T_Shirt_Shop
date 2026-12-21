@@ -6,6 +6,8 @@ public sealed class GetCustomerProductsRequestModel
 {
     public string? Search { get; set; }
 
+    public int? CategoryId { get; set; }
+
     public int? ColorId { get; set; }
 
     public int? SizeId { get; set; }
@@ -25,6 +27,8 @@ public sealed class GetCustomerProductsResponseModel
 {
     public IReadOnlyList<CustomerProductSummaryModel> Products { get; set; } = Array.Empty<CustomerProductSummaryModel>();
 
+    public IReadOnlyList<CustomerCategoryOptionModel> AvailableCategories { get; set; } = Array.Empty<CustomerCategoryOptionModel>();
+
     public IReadOnlyList<CustomerColorOptionModel> AvailableColors { get; set; } = Array.Empty<CustomerColorOptionModel>();
 
     public IReadOnlyList<CustomerSizeOptionModel> AvailableSizes { get; set; } = Array.Empty<CustomerSizeOptionModel>();
@@ -39,6 +43,10 @@ public sealed class GetCustomerProductsResponseModel
 public sealed class CustomerProductSummaryModel
 {
     public int ProductId { get; set; }
+
+    public int? CategoryId { get; set; }
+
+    public string? CategoryName { get; set; }
 
     public string ProductName { get; set; } = string.Empty;
 
@@ -144,4 +152,11 @@ public sealed class CustomerSizeOptionModel
     public int SizeId { get; set; }
 
     public string SizeName { get; set; } = string.Empty;
+}
+
+public sealed class CustomerCategoryOptionModel
+{
+    public int CategoryId { get; set; }
+
+    public string CategoryName { get; set; } = string.Empty;
 }

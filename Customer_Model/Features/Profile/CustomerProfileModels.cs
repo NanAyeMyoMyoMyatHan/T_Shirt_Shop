@@ -76,6 +76,8 @@ public sealed class GetCustomerLoyaltyRequestModel
 
 public sealed class GetCustomerLoyaltyResponseModel
 {
+    public bool IsEnabled { get; set; } = true;
+
     public decimal CurrentBalance { get; set; }
 
     public decimal LifetimePoints { get; set; }

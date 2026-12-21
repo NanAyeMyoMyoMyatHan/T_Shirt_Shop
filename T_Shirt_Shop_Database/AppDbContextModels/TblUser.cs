@@ -43,6 +43,8 @@ public partial class TblUser
 
     public virtual ICollection<TblCartItem> TblCartItems { get; set; } = new List<TblCartItem>();
 
+    public virtual ICollection<TblCategory> TblCategories { get; set; } = new List<TblCategory>();
+
     public virtual TblCart? TblCartUser { get; set; }
 
     public virtual ICollection<TblColor> TblColors { get; set; } = new List<TblColor>();
