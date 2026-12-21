@@ -1,22 +1,45 @@
 :root {
-    --color-main-background: #F7F5EF;
+    --color-main-background: #FFF8EF;
     --color-card: #FFFFFF;
-    --color-primary: #292A26;
-    --color-accent: #879078;
-    --color-secondary-background: #E7E1D7;
+    --color-primary: #573A2C;
+    --color-accent: #966344;
+    --color-secondary-background: #F5EBDD;
+    --color-border: #EDE1D4;
+    --color-text-primary: #3F3028;
+    --color-text-secondary: #927F70;
 }
 
 html, body {
-    font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    font-family: 'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     background-color: var(--color-main-background);
+    color: var(--color-text-primary);
+    -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, h4, h5, h6 {
     color: var(--color-primary);
+}
+
+.text-muted {
+    color: var(--color-text-secondary) !important;
 }
 
 a, .btn-link {
     color: var(--color-accent);
 }
 
+a:hover, .btn-link:hover {
+    color: var(--color-primary);
+}
+
 .btn-primary {
+    color: var(--color-card);
+    background-color: var(--color-accent);
+    border-color: var(--color-accent);
+}
+
+.btn-primary:hover,
+.btn-primary:focus {
     color: var(--color-card);
     background-color: var(--color-primary);
     border-color: var(--color-primary);
@@ -36,26 +59,27 @@ a, .btn-link {
 }
 
 .everyday-btn-outline {
-    color: var(--color-primary);
+    color: var(--color-text-primary);
     background-color: transparent;
-    border-color: var(--color-secondary-background);
+    border: 1px solid var(--color-border);
 }
 
 .everyday-btn-outline:hover {
-    color: var(--color-card);
-    background-color: var(--color-primary);
-    border-color: var(--color-primary);
+    color: var(--color-primary);
+    background-color: var(--color-secondary-background);
+    border-color: var(--color-accent);
 }
 
 .btn:focus, .btn:active:focus, .btn-link.nav-link:focus, .form-control:focus, .form-select:focus, .form-check-input:focus {
-    box-shadow: 0 0 0 0.1rem var(--color-card), 0 0 0 0.25rem var(--color-accent);
+    box-shadow: 0 0 0 0.1rem var(--color-card), 0 0 0 0.25rem rgba(150, 99, 68, 0.25);
 }
 
 .card,
 .everyday-card {
     background-color: var(--color-card);
-    border: 1px solid var(--color-secondary-background);
-    border-radius: 0.75rem;
+    border: 1px solid var(--color-border);
+    border-radius: 1rem;
+    box-shadow: 0 6px 20px rgba(87, 58, 44, 0.05);
 }
 
 .everyday-auth-shell {
@@ -77,7 +101,7 @@ a, .btn-link {
     border: 1px solid var(--color-secondary-background);
     border-radius: 1rem;
     padding: 2.5rem 2rem;
-    box-shadow: 0 12px 30px rgba(41, 42, 38, 0.06);
+    box-shadow: 0 12px 30px rgba(87, 58, 44, 0.06);
 }
 
 .everyday-brand-mark {
@@ -103,12 +127,12 @@ a, .btn-link {
 .everyday-label {
     font-size: 0.85rem;
     font-weight: 600;
-    color: var(--color-primary);
+    color: var(--color-text-primary);
 }
 
 .everyday-input {
-    border-color: var(--color-secondary-background);
-    color: var(--color-primary);
+    border-color: var(--color-border);
+    color: var(--color-text-primary);
 }
 
 .everyday-input:focus {
@@ -210,7 +234,7 @@ a, .btn-link {
 }
 
 .everyday-role-badge {
-    background-color: var(--color-primary);
+    background-color: var(--color-accent);
     color: var(--color-card);
     font-weight: 500;
 }
@@ -499,16 +523,16 @@ h1:focus {
     width: 16px;
     height: 16px;
     border-radius: 50%;
-    border: 1px solid rgba(41, 42, 38, 0.25);
+    border: 1px solid rgba(87, 58, 44, 0.25);
     display: inline-block;
     vertical-align: middle;
     flex-shrink: 0;
 }
 
 .everyday-chip-btn {
-    border: 1px solid var(--color-secondary-background);
+    border: 1px solid var(--color-border);
     background-color: var(--color-card);
-    color: var(--color-primary);
+    color: var(--color-text-primary);
     border-radius: 0.5rem;
     padding: 0.4rem 0.75rem;
     font-size: 0.85rem;
@@ -521,11 +545,12 @@ h1:focus {
 
 .everyday-chip-btn:hover {
     border-color: var(--color-accent);
+    background-color: var(--color-secondary-background);
 }
 
 .everyday-chip-btn.selected {
-    background-color: var(--color-primary);
-    border-color: var(--color-primary);
+    background-color: var(--color-accent);
+    border-color: var(--color-accent);
     color: var(--color-card);
 }
 
@@ -539,9 +564,9 @@ h1:focus {
 }
 
 .everyday-status-active {
-    background-color: rgba(135, 144, 120, 0.18);
-    color: #3f4a32;
-    border: 1px solid rgba(135, 144, 120, 0.45);
+    background-color: #EEF6F0;
+    color: #4E8C62;
+    border: 1px solid rgba(78, 140, 98, 0.35);
 }
 
 .everyday-status-inactive {
@@ -550,9 +575,9 @@ h1:focus {
 }
 
 .everyday-status-archived {
-    background-color: rgba(41, 42, 38, 0.1);
+    background-color: rgba(87, 58, 44, 0.1);
     color: var(--color-primary);
-    border: 1px solid rgba(41, 42, 38, 0.25);
+    border: 1px solid rgba(87, 58, 44, 0.25);
 }
 
 .everyday-status-low {
@@ -562,9 +587,9 @@ h1:focus {
 }
 
 .everyday-status-out {
-    background-color: #fdf2f2;
-    color: #9b1c1c;
-    border: 1px solid #f5c2c2;
+    background-color: #FDF1F0;
+    color: #C75B5B;
+    border: 1px solid rgba(199, 91, 91, 0.35);
 }
 
 .everyday-tab-nav {
@@ -592,7 +617,7 @@ h1:focus {
 }
 
 .everyday-tab-btn.active {
-    background-color: var(--color-primary);
+    background-color: var(--color-accent);
     color: var(--color-card);
 }
 
