@@ -30,7 +30,7 @@ public sealed partial class CustomerOrderService : ICustomerOrderService
     private const decimal FreeShippingThreshold = 50000m;
     private const decimal StandardShippingFee = 3000m;
     private const decimal ExpressShippingFee = 5500m;
-    private const decimal MmkPerPointDiscount = 100m;
+    private const decimal MmkPerPointDiscount = 10m;
     private const decimal MmkPerEarnedPoint = 1000m;
     private const string LoyaltyEnabledSettingKey = "Loyalty:IsEnabled";
 

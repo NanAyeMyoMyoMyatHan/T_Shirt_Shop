@@ -398,10 +398,6 @@ else
             if (firstInStock is not null)
             {
                 _selectedColorId = firstInStock.ColorId;
-                if (firstInStock.AvailableStock > 0)
-                {
-                    _variantQuantities[firstInStock.VariantId] = 1;
-                }
             }
         }
         else

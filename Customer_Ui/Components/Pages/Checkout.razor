@@ -213,9 +213,17 @@ else
                     <div class="d-flex flex-column gap-2 mb-3">
                         @foreach (var item in _cart.Items)
                         {
-                            <div class="d-flex justify-content-between small">
-                                <span>@item.ProductName (@item.ColorName / @item.SizeName) × @item.Quantity</span>
-                                <span class="fw-medium">@item.Subtotal.ToString("N0") MMK</span>
+                            <div class="d-flex justify-content-between align-items-start gap-3 pb-2 border-bottom small"
+                                 style="border-color: var(--tl-border) !important;">
+                                <div class="min-w-0">
+                                    <div class="fw-medium" style="color: var(--tl-text-primary);">@item.ProductName</div>
+                                    <div class="small" style="color: var(--tl-text-secondary);">
+                                        @item.ColorName / @item.SizeName &middot; Qty @item.Quantity
+                                    </div>
+                                </div>
+                                <span class="fw-semibold text-nowrap flex-shrink-0" style="color: var(--tl-brown-dark);">
+                                    @item.Subtotal.ToString("N0") MMK
+                                </span>
                             </div>
                         }
                     </div>
@@ -325,10 +333,10 @@ else
             : (_cart.Subtotal >= 50000m ? 0m : 3000m);
 
     private int MaxRedeemablePoints =>
-        Math.Min((int)Math.Floor(_loyalty.CurrentBalance), (int)Math.Floor(_cart.Subtotal / 100m));
+        Math.Min((int)Math.Floor(_loyalty.CurrentBalance), (int)Math.Floor(_cart.Subtotal / 10m));
 
     private decimal PointsDiscountAmount =>
-        _useLoyaltyPoints ? Math.Min(_pointsToRedeem, MaxRedeemablePoints) * 100m : 0m;
+        _useLoyaltyPoints ? Math.Min(_pointsToRedeem, MaxRedeemablePoints) * 10m : 0m;
 
     private decimal FinalTotal =>
         Math.Max(0m, _cart.Subtotal - PointsDiscountAmount) + ShippingFee;
