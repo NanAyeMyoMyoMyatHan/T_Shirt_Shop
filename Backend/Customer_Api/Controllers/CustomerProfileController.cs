@@ -108,4 +108,18 @@ public sealed class CustomerProfileController : ControllerBase
         var result = await _profileService.ClaimRewardAsync(userId, request, cancellationToken);
         return this.ToActionResult(result);
     }
+
+    [AllowAnonymous]
+    [HttpPost("contact")]
+    public async Task<IActionResult> SubmitContactFeedback(
+        [FromBody] SubmitContactFeedbackRequestModel request,
+        CancellationToken cancellationToken)
+    {
+        var userId = User.GetAuthenticatedUserId();
+        var result = await _profileService.SubmitContactFeedbackAsync(
+            userId > 0 ? userId : null,
+            request,
+            cancellationToken);
+        return this.ToActionResult(result);
+    }
 }

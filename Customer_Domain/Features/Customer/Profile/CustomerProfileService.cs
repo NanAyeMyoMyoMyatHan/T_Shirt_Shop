@@ -38,6 +38,11 @@ public interface ICustomerProfileService
         int userId,
         ClaimCustomerRewardRequestModel request,
         CancellationToken cancellationToken = default);
+
+    Task<Result<SubmitContactFeedbackResponseModel>> SubmitContactFeedbackAsync(
+        int? userId,
+        SubmitContactFeedbackRequestModel request,
+        CancellationToken cancellationToken = default);
 }
 
 public sealed partial class CustomerProfileService : ICustomerProfileService
@@ -459,6 +464,78 @@ public sealed partial class CustomerProfileService : ICustomerProfileService
         {
             _logger.LogError(exception, "[Customer_Domain] ClaimRewardAsync => Failed claiming reward for UserId={UserId}", userId);
             return Result<ClaimCustomerRewardResponseModel>.SystemError("Unable to claim reward right now.");
+        }
+    }
+
+    public async Task<Result<SubmitContactFeedbackResponseModel>> SubmitContactFeedbackAsync(
+        int? userId,
+        SubmitContactFeedbackRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            if (request is null)
+            {
+                return Result<SubmitContactFeedbackResponseModel>.ValidationError("Message details are required.");
+            }
+
+            var fullName = request.FullName?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(fullName) || !AllowedNamePattern().IsMatch(fullName))
+            {
+                return Result<SubmitContactFeedbackResponseModel>.ValidationError(
+                    "Full name is required and must contain English letters only.");
+            }
+
+            var email = request.Email?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(email) || !email.Contains('@') || email.Contains(' '))
+            {
+                return Result<SubmitContactFeedbackResponseModel>.ValidationError(
+                    "Please enter a valid email address.");
+            }
+
+            var subject = request.Subject?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(subject))
+            {
+                return Result<SubmitContactFeedbackResponseModel>.ValidationError("Subject is required.");
+            }
+
+            var message = request.Message?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(message))
+            {
+                return Result<SubmitContactFeedbackResponseModel>.ValidationError("Message is required.");
+            }
+
+            var entity = new TblContactFeedback
+            {
+                UserId = userId.HasValue && userId.Value > 0 ? userId.Value : null,
+                FullName = fullName,
+                Email = email,
+                Subject = subject,
+                Message = message,
+                Status = "New",
+                CreatedAt = DateTime.UtcNow
+            };
+
+            _database.TblContactFeedbacks.Add(entity);
+            await _database.SaveChangesAsync(cancellationToken);
+
+            _logger.LogInformation(
+                "[Customer_Domain] SubmitContactFeedbackAsync => Feedback submitted. FeedbackId={FeedbackId}, Email={Email}",
+                entity.FeedbackId,
+                entity.Email);
+
+            return Result<SubmitContactFeedbackResponseModel>.Success(
+                new SubmitContactFeedbackResponseModel
+                {
+                    FeedbackId = entity.FeedbackId,
+                    FullName = entity.FullName
+                },
+                "Your message has been sent. Thank you!");
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "[Customer_Domain] SubmitContactFeedbackAsync => Failed saving contact feedback.");
+            return Result<SubmitContactFeedbackResponseModel>.SystemError("Unable to send your message right now.");
         }
     }
 

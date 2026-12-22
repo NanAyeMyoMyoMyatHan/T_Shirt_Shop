@@ -1,6 +1,8 @@
 @page "/contact"
 @using System.ComponentModel.DataAnnotations
 @using System.Text.RegularExpressions
+@inject CustomerApiServices ApiServices
+@inject UiNotificationService Notifications
 
 <PageTitle>Contact Us - TeeLove</PageTitle>
 
@@ -47,7 +49,12 @@
                 </div>
             }
 
-            <EditForm Model="_formModel" OnValidSubmit="HandleSubmit" FormName="CustomerContactForm">
+            @if (!string.IsNullOrWhiteSpace(_errorMessage))
+            {
+                <div class="tl-alert-danger mb-3" role="alert">@_errorMessage</div>
+            }
+
+            <EditForm Model="_formModel" OnValidSubmit="HandleSubmitAsync" FormName="CustomerContactForm">
                 <DataAnnotationsValidator />
 
                 <div class="row g-3 mb-3">
@@ -92,8 +99,8 @@
                     <ValidationMessage For="() => _formModel.Message" class="tl-validation" />
                 </div>
 
-                <button type="submit" class="btn tl-btn-primary px-4">
-                    Send Message
+                <button type="submit" class="btn tl-btn-primary px-4" disabled="@_isSubmitting">
+                    @(_isSubmitting ? "Sending..." : "Send Message")
                 </button>
             </EditForm>
         </div>
@@ -106,6 +113,8 @@
 
     private ContactFormModel _formModel = new();
     private bool _submitted;
+    private bool _isSubmitting;
+    private string? _errorMessage;
     private string _lastSenderName = string.Empty;
 
     private void OnNameInput(ChangeEventArgs args) =>
@@ -114,11 +123,37 @@
     private void OnEmailInput(ChangeEventArgs args) =>
         _formModel.Email = DisallowedEmailChars.Replace(args.Value?.ToString() ?? string.Empty, string.Empty);
 
-    private void HandleSubmit()
+    private async Task HandleSubmitAsync()
     {
-        _lastSenderName = _formModel.FullName.Trim();
-        _submitted = true;
-        _formModel = new ContactFormModel();
+        _errorMessage = null;
+        _submitted = false;
+        _isSubmitting = true;
+
+        try
+        {
+            var result = await ApiServices.SubmitContactFeedbackAsync(new SubmitContactFeedbackRequestModel
+            {
+                FullName = _formModel.FullName.Trim(),
+                Email = _formModel.Email.Trim(),
+                Subject = _formModel.Subject.Trim(),
+                Message = _formModel.Message.Trim()
+            });
+
+            if (!result.IsSuccess || result.Data is null)
+            {
+                _errorMessage = result.Message;
+                return;
+            }
+
+            _lastSenderName = result.Data.FullName;
+            _submitted = true;
+            _formModel = new ContactFormModel();
+            Notifications.ShowSuccess("Message sent successfully!");
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
     }
 
     private sealed class ContactFormModel

@@ -310,6 +310,12 @@ public sealed class CustomerApiServices
         SendAsync<ClaimCustomerRewardRequestModel, ClaimCustomerRewardResponseModel>(
             HttpMethod.Post, "api/profile/rewards/claim", request, requiresAuth: true, null, cancellationToken);
 
+    public Task<Result<SubmitContactFeedbackResponseModel>> SubmitContactFeedbackAsync(
+        SubmitContactFeedbackRequestModel request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<SubmitContactFeedbackRequestModel, SubmitContactFeedbackResponseModel>(
+            HttpMethod.Post, "api/profile/contact", request, requiresAuth: false, null, cancellationToken);
+
     private async Task<Result<TResponse>> SendAsync<TRequest, TResponse>(
         HttpMethod method,
         string relativeUri,

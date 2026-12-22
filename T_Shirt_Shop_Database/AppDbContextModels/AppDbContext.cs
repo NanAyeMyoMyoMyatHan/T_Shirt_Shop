@@ -19,6 +19,8 @@ public partial class AppDbContext : DbContext
 
     public virtual DbSet<TblColor> TblColors { get; set; }
 
+    public virtual DbSet<TblContactFeedback> TblContactFeedbacks { get; set; }
+
     public virtual DbSet<TblCustomerLoyaltyPoint> TblCustomerLoyaltyPoints { get; set; }
 
     public virtual DbSet<TblOrder> TblOrders { get; set; }
@@ -563,6 +565,27 @@ public partial class AppDbContext : DbContext
                 .HasForeignKey<TblUserAddress>(d => d.UserId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_UserAddresses_Users");
+        });
+
+        modelBuilder.Entity<TblContactFeedback>(entity =>
+        {
+            entity.HasKey(e => e.FeedbackId).HasName("PK_tblContactFeedback");
+
+            entity.ToTable("tblContactFeedback");
+
+            entity.Property(e => e.FullName).HasMaxLength(120);
+            entity.Property(e => e.Email).HasMaxLength(150);
+            entity.Property(e => e.Subject).HasMaxLength(200);
+            entity.Property(e => e.Message).HasMaxLength(2000);
+            entity.Property(e => e.Status)
+                .HasMaxLength(30)
+                .HasDefaultValue("New");
+            entity.Property(e => e.AdminNote).HasMaxLength(500);
+            entity.Property(e => e.CreatedAt).HasDefaultValueSql("(sysutcdatetime())");
+
+            entity.HasOne(d => d.User).WithMany()
+                .HasForeignKey(d => d.UserId)
+                .HasConstraintName("FK_tblContactFeedback_User");
         });
 
         OnModelCreatingPartial(modelBuilder);

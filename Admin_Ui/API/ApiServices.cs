@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Admin_Model.Features.Auth;
 using Admin_Model.Features.Colors;
+using Admin_Model.Features.Feedback;
 using Admin_Model.Features.Inventory;
 using Admin_Model.Features.Loyalty;
 using Admin_Model.Features.Orders;
@@ -819,6 +820,48 @@ public sealed class ApiServices
         return SendAsync<ClaimLoyaltyRewardRequestModel, ClaimLoyaltyRewardResponseModel>(
             HttpMethod.Post,
             "api/admin/loyalty/rewards/claim",
+            request,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    public Task<Result<GetFeedbackPagedListResponseModel>> GetFeedbackPagedListAsync(
+        GetFeedbackPagedListRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        var query = new List<string>
+        {
+            $"pageNo={Math.Max(DevCode.DefaultPageNo, request.PageNo)}",
+            $"pageSize={request.PageSize.NormalizePageSize()}"
+        };
+
+        if (!string.IsNullOrWhiteSpace(request.SearchTerm))
+        {
+            query.Add($"searchTerm={Uri.EscapeDataString(request.SearchTerm.Trim())}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.StatusFilter))
+        {
+            query.Add($"statusFilter={Uri.EscapeDataString(request.StatusFilter.Trim())}");
+        }
+
+        return SendAsync<object, GetFeedbackPagedListResponseModel>(
+            HttpMethod.Get,
+            $"api/admin/feedback?{string.Join('&', query)}",
+            null,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    public Task<Result<UpdateFeedbackStatusResponseModel>> UpdateFeedbackStatusAsync(
+        UpdateFeedbackStatusRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        return SendAsync<UpdateFeedbackStatusRequestModel, UpdateFeedbackStatusResponseModel>(
+            HttpMethod.Put,
+            "api/admin/feedback/status",
             request,
             requiresAuth: true,
             explicitSessionId: null,

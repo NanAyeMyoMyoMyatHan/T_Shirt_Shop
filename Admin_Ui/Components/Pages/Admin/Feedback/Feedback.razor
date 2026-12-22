@@ -1,0 +1,257 @@
+@page "/admin/feedback"
+@attribute [Authorize]
+@inject ApiServices ApiServices
+@inject UiNotificationService Notifications
+
+<PageTitle>Customer Feedback - TeeLove</PageTitle>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+    <div>
+        <h1 class="h3 fw-semibold mb-1">Customer Feedback</h1>
+        <p class="text-muted mb-0">Messages and inquiries submitted from the storefront Contact Us page.</p>
+    </div>
+</div>
+
+<div class="everyday-card p-4 mb-4">
+    <div class="row g-2 align-items-end">
+        <div class="col-12 col-md-6">
+            <label class="form-label everyday-label" for="feedbackSearchInput">Search</label>
+            <input id="feedbackSearchInput"
+                   class="form-control everyday-input"
+                   @bind="_searchTerm"
+                   placeholder="Search by name, email, subject, or message..." />
+        </div>
+
+        <div class="col-6 col-md-3">
+            <label class="form-label everyday-label" for="feedbackStatusFilter">Status</label>
+            <select id="feedbackStatusFilter" class="form-select everyday-input" @bind="_statusFilter">
+                <option value="All">All</option>
+                <option value="New">New</option>
+                <option value="Reviewed">Reviewed</option>
+                <option value="Resolved">Resolved</option>
+            </select>
+        </div>
+
+        <div class="col-6 col-md-3 d-flex gap-2">
+            <button type="button" class="btn everyday-btn-accent flex-grow-1" @onclick="SearchAsync">Search</button>
+            <button type="button" class="btn everyday-btn-outline" @onclick="ResetAsync">Reset</button>
+        </div>
+    </div>
+</div>
+
+<div class="everyday-card p-4">
+    @if (_isLoading)
+    {
+        <div class="text-muted">Loading customer feedback...</div>
+    }
+    else if (_items.Count == 0)
+    {
+        <div class="text-muted">No customer feedback found.</div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Sender</th>
+                        <th>Subject</th>
+                        <th>Message</th>
+                        <th>Status</th>
+                        <th>Received</th>
+                        <th class="text-end">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in _items)
+                    {
+                        <tr @key="item.FeedbackId">
+                            <td>
+                                <div class="fw-semibold">@item.FullName</div>
+                                <div class="small text-muted">@item.Email</div>
+                            </td>
+                            <td class="fw-medium">@item.Subject</td>
+                            <td style="max-width: 320px;">
+                                <div class="text-truncate" title="@item.Message">@item.Message</div>
+                            </td>
+                            <td>
+                                <span class="everyday-status-badge @GetStatusBadgeClass(item.Status)">@item.Status</span>
+                            </td>
+                            <td class="small text-muted">@item.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
+                            <td class="text-end">
+                                <button type="button"
+                                        class="btn btn-sm everyday-btn-outline"
+                                        @onclick="() => OpenDetailModal(item)">
+                                    View
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <PaginationBar TotalCount="_totalCount"
+                       PageNo="_pageNo"
+                       PageSize="_pageSize"
+                       OnPageChanged="HandlePageChangedAsync"
+                       OnPageSizeChanged="HandlePageSizeChangedAsync" />
+    }
+</div>
+
+<AppModal IsOpen="_selectedItem is not null"
+          Title="@(_selectedItem?.Subject ?? "Feedback Details")"
+          Subtitle="@(_selectedItem is null ? null : $"{_selectedItem.FullName} ({_selectedItem.Email})")"
+          Size="AppModalSize.Medium"
+          IsBusy="_isSaving"
+          OnClose="() => { if (!_isSaving) _selectedItem = null; }">
+    <ChildContent>
+        @if (_selectedItem is not null)
+        {
+            <div class="p-3 rounded border mb-3" style="background-color: var(--color-main-background);">
+                <div class="small text-muted mb-1">
+                    Received on @_selectedItem.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, hh:mm tt")
+                </div>
+                <div style="white-space: pre-wrap;">@_selectedItem.Message</div>
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label everyday-label" for="feedbackModalStatus">Status</label>
+                <select id="feedbackModalStatus"
+                        class="form-select everyday-input"
+                        @bind="_modalStatus"
+                        disabled="@_isSaving">
+                    <option value="New">New</option>
+                    <option value="Reviewed">Reviewed</option>
+                    <option value="Resolved">Resolved</option>
+                </select>
+            </div>
+
+            <div class="mb-2">
+                <label class="form-label everyday-label" for="feedbackModalNote">Admin Note (Optional)</label>
+                <textarea id="feedbackModalNote"
+                          rows="3"
+                          class="form-control everyday-input"
+                          @bind="_modalAdminNote"
+                          placeholder="Internal note or follow-up details..."
+                          disabled="@_isSaving"></textarea>
+            </div>
+        }
+    </ChildContent>
+    <FooterContent>
+        <button type="button" class="btn everyday-btn-outline" disabled="@_isSaving" @onclick="() => _selectedItem = null">Close</button>
+        <button type="button" class="btn everyday-btn-accent" disabled="@_isSaving" @onclick="SaveFeedbackStatusAsync">
+            @(_isSaving ? "Saving..." : "Save Update")
+        </button>
+    </FooterContent>
+</AppModal>
+
+@code {
+    private IReadOnlyList<FeedbackItemModel> _items = Array.Empty<FeedbackItemModel>();
+    private string? _searchTerm;
+    private string _statusFilter = "All";
+    private int _pageNo = DevCode.DefaultPageNo;
+    private int _pageSize = DevCode.DefaultPageSize;
+    private int _totalCount;
+    private bool _isLoading = true;
+
+    private FeedbackItemModel? _selectedItem;
+    private string _modalStatus = "New";
+    private string? _modalAdminNote;
+    private bool _isSaving;
+
+    protected override async Task OnInitializedAsync() => await LoadFeedbackAsync();
+
+    private async Task LoadFeedbackAsync()
+    {
+        _isLoading = true;
+        var result = await ApiServices.GetFeedbackPagedListAsync(new GetFeedbackPagedListRequestModel
+        {
+            SearchTerm = _searchTerm,
+            StatusFilter = _statusFilter,
+            PageNo = _pageNo,
+            PageSize = _pageSize
+        });
+
+        if (result.IsSuccess && result.Data is not null)
+        {
+            _items = result.Data.Items;
+            _totalCount = result.Data.TotalCount;
+        }
+        else
+        {
+            Notifications.ShowError(result.Message);
+        }
+
+        _isLoading = false;
+    }
+
+    private async Task SearchAsync()
+    {
+        _pageNo = DevCode.DefaultPageNo;
+        await LoadFeedbackAsync();
+    }
+
+    private async Task ResetAsync()
+    {
+        _searchTerm = null;
+        _statusFilter = "All";
+        _pageNo = DevCode.DefaultPageNo;
+        await LoadFeedbackAsync();
+    }
+
+    private async Task HandlePageChangedAsync(int pageNo)
+    {
+        _pageNo = pageNo;
+        await LoadFeedbackAsync();
+    }
+
+    private async Task HandlePageSizeChangedAsync(int pageSize)
+    {
+        _pageSize = pageSize;
+        _pageNo = DevCode.DefaultPageNo;
+        await LoadFeedbackAsync();
+    }
+
+    private void OpenDetailModal(FeedbackItemModel item)
+    {
+        _selectedItem = item;
+        _modalStatus = item.Status;
+        _modalAdminNote = item.AdminNote;
+    }
+
+    private async Task SaveFeedbackStatusAsync()
+    {
+        if (_selectedItem is null)
+        {
+            return;
+        }
+
+        _isSaving = true;
+        var result = await ApiServices.UpdateFeedbackStatusAsync(new UpdateFeedbackStatusRequestModel
+        {
+            FeedbackId = _selectedItem.FeedbackId,
+            Status = _modalStatus,
+            AdminNote = _modalAdminNote
+        });
+        _isSaving = false;
+
+        if (result.IsSuccess)
+        {
+            _selectedItem = null;
+            Notifications.ShowSuccess(result.Message);
+            await LoadFeedbackAsync();
+        }
+        else
+        {
+            Notifications.ShowError(result.Message);
+        }
+    }
+
+    private static string GetStatusBadgeClass(string status) => status switch
+    {
+        "Resolved" => "everyday-status-active",
+        "Reviewed" => "everyday-status-low",
+        _ => "everyday-status-inactive"
+    };
+}
