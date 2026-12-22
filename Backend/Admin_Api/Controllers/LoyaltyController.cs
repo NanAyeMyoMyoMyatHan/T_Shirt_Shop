@@ -68,14 +68,4 @@ public sealed class LoyaltyController : ControllerBase
         var result = await _loyaltyPointService.GetActiveRewardsAsync(cancellationToken);
         return this.ToActionResult(result);
     }
-
-    [Permission("LOYALTY_MANAGE")]
-    [HttpPost("rewards/claim")]
-    public async Task<IActionResult> ClaimReward(
-        [FromBody] ClaimLoyaltyRewardRequestModel request,
-        CancellationToken cancellationToken)
-    {
-        var result = await _loyaltyPointService.ClaimRewardAsync(request, cancellationToken);
-        return this.ToActionResult(result);
-    }
 }

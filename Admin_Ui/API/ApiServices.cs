@@ -813,19 +813,6 @@ public sealed class ApiServices
             cancellationToken);
     }
 
-    public Task<Result<ClaimLoyaltyRewardResponseModel>> ClaimLoyaltyRewardAsync(
-        ClaimLoyaltyRewardRequestModel request,
-        CancellationToken cancellationToken = default)
-    {
-        return SendAsync<ClaimLoyaltyRewardRequestModel, ClaimLoyaltyRewardResponseModel>(
-            HttpMethod.Post,
-            "api/admin/loyalty/rewards/claim",
-            request,
-            requiresAuth: true,
-            explicitSessionId: null,
-            cancellationToken);
-    }
-
     public Task<Result<GetFeedbackPagedListResponseModel>> GetFeedbackPagedListAsync(
         GetFeedbackPagedListRequestModel request,
         CancellationToken cancellationToken = default)

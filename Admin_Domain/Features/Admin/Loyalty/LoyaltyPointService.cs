@@ -351,9 +351,13 @@ public sealed class LoyaltyPointService : ILoyaltyPointService
                 return Result<GetActiveRewardsResponseModel>.SystemError(apiResult.Message);
             }
 
+            var activeItems = (apiResult.Data ?? new List<LoyaltyRewardItemModel>())
+                .Where(r => r.IsActive)
+                .ToList();
+
             return Result<GetActiveRewardsResponseModel>.Success(new GetActiveRewardsResponseModel
             {
-                Items = apiResult.Data ?? new List<LoyaltyRewardItemModel>()
+                Items = activeItems
             });
         }
         catch (Exception exception)
