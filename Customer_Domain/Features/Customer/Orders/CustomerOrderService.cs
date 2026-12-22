@@ -197,11 +197,14 @@ public sealed partial class CustomerOrderService : ICustomerOrderService
             var shippingFee = CalculateShippingFee(itemsSubtotal, request.ShippingMethod);
             var now = DateTime.UtcNow;
 
+            decimal rewardDiscountAmount = 0m;
+            string? appliedRewardName = null;
+            TblCustomerClaimedReward? claimedReward = null;
             decimal discountAmount = 0m;
             int pointsRedeemed = 0;
             var orderNotes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim();
 
-            if (request.PointsToRedeem > 0)
+            if (request.ClaimedRewardId.HasValue || request.PointsToRedeem > 0)
             {
                 var setting = await _database.TblSystemSettings
                     .AsNoTracking()
@@ -212,33 +215,78 @@ public sealed partial class CustomerOrderService : ICustomerOrderService
 
                 if (!isLoyaltyEnabled)
                 {
-                    return Result<PlaceOrderResponseModel>.ValidationError("Loyalty point redemption is currently disabled.");
+                    return Result<PlaceOrderResponseModel>.ValidationError("Loyalty rewards and point redemption are currently disabled.");
                 }
 
-                var loyalty = await _database.TblCustomerLoyaltyPoints
-                    .FirstOrDefaultAsync(l => l.UserId == userId, cancellationToken);
-
-                if (loyalty is null || loyalty.CurrentBalance < request.PointsToRedeem)
+                if (request.ClaimedRewardId.HasValue)
                 {
-                    return Result<PlaceOrderResponseModel>.ValidationError("Insufficient loyalty points balance.");
-                }
+                    claimedReward = await _database.TblCustomerClaimedRewards
+                        .FirstOrDefaultAsync(
+                            c => c.CustomerClaimedRewardId == request.ClaimedRewardId.Value && c.UserId == userId,
+                            cancellationToken);
 
-                var maxRedeemable = (int)Math.Floor(itemsSubtotal / MmkPerPointDiscount);
-                pointsRedeemed = Math.Min(request.PointsToRedeem, maxRedeemable);
-                if (pointsRedeemed > 0)
-                {
-                    discountAmount = pointsRedeemed * MmkPerPointDiscount;
-                    loyalty.CurrentBalance -= pointsRedeemed;
-                    loyalty.UpdatedAt = now;
+                    if (claimedReward is null || claimedReward.IsUsed)
+                    {
+                        return Result<PlaceOrderResponseModel>.ValidationError("Selected reward is no longer available or has already been used.");
+                    }
 
-                    var loyaltyNote = $"[Loyalty: Redeemed {pointsRedeemed} pts (-{discountAmount:N0} MMK)]";
+                    appliedRewardName = claimedReward.RewardName;
+                    string rewardNote;
+                    if (string.Equals(claimedReward.RewardType, "FreeShipping", StringComparison.OrdinalIgnoreCase))
+                    {
+                        shippingFee = 0m;
+                        rewardNote = $"[Reward: {claimedReward.RewardName} (Free Delivery)]";
+                    }
+                    else if (string.Equals(claimedReward.RewardType, "PercentDiscount", StringComparison.OrdinalIgnoreCase)
+                             && claimedReward.DiscountPercent is > 0m)
+                    {
+                        rewardDiscountAmount = Math.Floor(itemsSubtotal * (claimedReward.DiscountPercent.Value / 100m));
+                        rewardNote = $"[Reward: {claimedReward.RewardName} (-{rewardDiscountAmount:N0} MMK)]";
+                    }
+                    else if (string.Equals(claimedReward.RewardType, "FixedDiscount", StringComparison.OrdinalIgnoreCase)
+                             && claimedReward.DiscountAmount is > 0m)
+                    {
+                        rewardDiscountAmount = Math.Min(itemsSubtotal, claimedReward.DiscountAmount.Value);
+                        rewardNote = $"[Reward: {claimedReward.RewardName} (-{rewardDiscountAmount:N0} MMK)]";
+                    }
+                    else
+                    {
+                        rewardNote = $"[Reward: {claimedReward.RewardName}]";
+                    }
+
                     orderNotes = string.IsNullOrWhiteSpace(orderNotes)
-                        ? loyaltyNote
-                        : $"{orderNotes} | {loyaltyNote}";
+                        ? rewardNote
+                        : $"{orderNotes} | {rewardNote}";
+                }
+
+                if (request.PointsToRedeem > 0)
+                {
+                    var loyalty = await _database.TblCustomerLoyaltyPoints
+                        .FirstOrDefaultAsync(l => l.UserId == userId, cancellationToken);
+
+                    if (loyalty is null || loyalty.CurrentBalance < request.PointsToRedeem)
+                    {
+                        return Result<PlaceOrderResponseModel>.ValidationError("Insufficient loyalty points balance.");
+                    }
+
+                    var remainingSubtotal = Math.Max(0m, itemsSubtotal - rewardDiscountAmount);
+                    var maxRedeemable = (int)Math.Floor(remainingSubtotal / MmkPerPointDiscount);
+                    pointsRedeemed = Math.Min(request.PointsToRedeem, maxRedeemable);
+                    if (pointsRedeemed > 0)
+                    {
+                        discountAmount = pointsRedeemed * MmkPerPointDiscount;
+                        loyalty.CurrentBalance -= pointsRedeemed;
+                        loyalty.UpdatedAt = now;
+
+                        var loyaltyNote = $"[Loyalty: Redeemed {pointsRedeemed} pts (-{discountAmount:N0} MMK)]";
+                        orderNotes = string.IsNullOrWhiteSpace(orderNotes)
+                            ? loyaltyNote
+                            : $"{orderNotes} | {loyaltyNote}";
+                    }
                 }
             }
 
-            var totalAmount = Math.Max(0m, itemsSubtotal - discountAmount) + shippingFee;
+            var totalAmount = Math.Max(0m, itemsSubtotal - rewardDiscountAmount - discountAmount) + shippingFee;
             var orderNumber = $"TL-{now:yyyyMMdd}-{Random.Shared.Next(1000, 9999)}";
 
             var order = new TblOrder
@@ -273,6 +321,13 @@ public sealed partial class CustomerOrderService : ICustomerOrderService
 
             _database.TblOrders.Add(order);
 
+            if (claimedReward is not null)
+            {
+                claimedReward.IsUsed = true;
+                claimedReward.UsedAt = now;
+                claimedReward.UsedOrder = order;
+            }
+
             foreach (var cartItem in cartItems)
             {
                 cartItem.IsDeleted = true;
@@ -296,6 +351,8 @@ public sealed partial class CustomerOrderService : ICustomerOrderService
                     OrderNumber = order.OrderNumber,
                     TotalAmount = order.TotalAmount,
                     PointsDiscountAmount = discountAmount,
+                    RewardDiscountAmount = rewardDiscountAmount,
+                    AppliedRewardName = appliedRewardName,
                     OrderStatus = order.OrderStatus
                 },
                 "Thank you! Your TeeLove order has been placed.");

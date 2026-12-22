@@ -237,8 +237,29 @@ else
 
                     <div class="d-flex justify-content-between small mb-2">
                         <span style="color: var(--tl-text-secondary);">Shipping Fee</span>
-                        <span>@(ShippingFee == 0m ? "Free" : $"{ShippingFee:N0} MMK")</span>
+                        <span>@(ShippingFee == 0m ? (IsFreeShippingRewardApplied ? "Free (Reward Applied)" : "Free") : $"{ShippingFee:N0} MMK")</span>
                     </div>
+
+                    @if (_loyalty.IsEnabled && _availableClaimedRewards.Count > 0)
+                    {
+                        <div class="p-3 rounded-3 border mb-3" style="background-color: var(--tl-bg-primary); border-color: var(--tl-border) !important;">
+                            <label class="form-label small fw-medium mb-1" for="claimedRewardSelect">
+                                Use Claimed Reward
+                            </label>
+                            <select id="claimedRewardSelect"
+                                    class="form-select form-select-sm tl-input"
+                                    value="@(_selectedClaimedRewardId?.ToString() ?? string.Empty)"
+                                    @onchange="OnClaimedRewardChanged">
+                                <option value="">-- Do not use a reward --</option>
+                                @foreach (var claimed in _availableClaimedRewards)
+                                {
+                                    <option value="@claimed.CustomerClaimedRewardId">
+                                        @claimed.RewardName@(!string.IsNullOrWhiteSpace(claimed.RewardDescription) ? $" ({claimed.RewardDescription})" : string.Empty)
+                                    </option>
+                                }
+                            </select>
+                        </div>
+                    }
 
                     @if (_loyalty.IsEnabled && _loyalty.CurrentBalance >= 1)
                     {
@@ -269,6 +290,14 @@ else
                                     </span>
                                 </div>
                             }
+                        </div>
+                    }
+
+                    @if (RewardDiscountAmount > 0m)
+                    {
+                        <div class="d-flex justify-content-between small mb-2" style="color: var(--tl-success);">
+                            <span>Reward Discount (@SelectedClaimedReward?.RewardName)</span>
+                            <span>&minus;@RewardDiscountAmount.ToString("N0") MMK</span>
                         </div>
                     }
 
@@ -318,6 +347,8 @@ else
     private readonly CheckoutFormModel _formModel = new();
     private GetCartResponseModel _cart = new();
     private GetCustomerLoyaltyResponseModel _loyalty = new();
+    private List<CustomerClaimedRewardModel> _availableClaimedRewards = new();
+    private int? _selectedClaimedRewardId;
     private List<CustomerAddressModel> _savedAddresses = new();
     private int? _selectedAddressId;
     private bool _useLoyaltyPoints;
@@ -327,19 +358,56 @@ else
     private bool _isUploadingProof;
     private string? _errorMessage;
 
-    private decimal ShippingFee =>
+    private CustomerClaimedRewardModel? SelectedClaimedReward =>
+        _selectedClaimedRewardId.HasValue
+            ? _availableClaimedRewards.FirstOrDefault(r => r.CustomerClaimedRewardId == _selectedClaimedRewardId.Value)
+            : null;
+
+    private bool IsFreeShippingRewardApplied =>
+        string.Equals(SelectedClaimedReward?.RewardType, "FreeShipping", StringComparison.OrdinalIgnoreCase);
+
+    private decimal BaseShippingFee =>
         _formModel.ShippingMethod == "Express"
             ? 5500m
             : (_cart.Subtotal >= 50000m ? 0m : 3000m);
 
+    private decimal ShippingFee =>
+        IsFreeShippingRewardApplied ? 0m : BaseShippingFee;
+
+    private decimal RewardDiscountAmount
+    {
+        get
+        {
+            var reward = SelectedClaimedReward;
+            if (reward is null)
+            {
+                return 0m;
+            }
+
+            if (string.Equals(reward.RewardType, "PercentDiscount", StringComparison.OrdinalIgnoreCase)
+                && reward.DiscountPercent is > 0m)
+            {
+                return Math.Floor(_cart.Subtotal * (reward.DiscountPercent.Value / 100m));
+            }
+
+            if (string.Equals(reward.RewardType, "FixedDiscount", StringComparison.OrdinalIgnoreCase)
+                && reward.DiscountAmount is > 0m)
+            {
+                return Math.Min(_cart.Subtotal, reward.DiscountAmount.Value);
+            }
+
+            return 0m;
+        }
+    }
+
     private int MaxRedeemablePoints =>
-        Math.Min((int)Math.Floor(_loyalty.CurrentBalance), (int)Math.Floor(_cart.Subtotal / 10m));
+        Math.Min((int)Math.Floor(_loyalty.CurrentBalance), (int)Math.Floor(Math.Max(0m, _cart.Subtotal - RewardDiscountAmount) / 10m));
 
     private decimal PointsDiscountAmount =>
         _useLoyaltyPoints ? Math.Min(_pointsToRedeem, MaxRedeemablePoints) * 10m : 0m;
 
     private decimal FinalTotal =>
-        Math.Max(0m, _cart.Subtotal - PointsDiscountAmount) + ShippingFee;
+        Math.Max(0m, _cart.Subtotal - RewardDiscountAmount - PointsDiscountAmount) + ShippingFee;
 
     private decimal EstimatedPointsEarned =>
         Math.Floor(FinalTotal / 1000m);
@@ -350,8 +418,9 @@ else
         var addrTask = ApiServices.GetAddressesAsync();
         var meTask = ApiServices.GetCurrentCustomerAsync();
         var loyaltyTask = ApiServices.GetLoyaltyAsync();
+        var rewardsTask = ApiServices.GetRewardsAsync();
 
-        await Task.WhenAll(cartTask, addrTask, meTask, loyaltyTask);
+        await Task.WhenAll(cartTask, addrTask, meTask, loyaltyTask, rewardsTask);
 
         if (cartTask.Result.IsSuccess && cartTask.Result.Data is not null)
         {
@@ -362,6 +431,13 @@ else
         if (loyaltyTask.Result.IsSuccess && loyaltyTask.Result.Data is not null)
         {
             _loyalty = loyaltyTask.Result.Data;
+        }
+
+        if (rewardsTask.Result.IsSuccess && rewardsTask.Result.Data is not null)
+        {
+            _availableClaimedRewards = rewardsTask.Result.Data.ClaimedRewards
+                .Where(c => !c.IsUsed)
+                .ToList();
         }
 
         if (addrTask.Result.IsSuccess && addrTask.Result.Data is not null)
@@ -401,6 +477,15 @@ else
     private void OnPhoneInput(ChangeEventArgs args)
     {
         _formModel.PhoneNumber = DisallowedPhoneChars.Replace(args.Value?.ToString() ?? string.Empty, string.Empty);
+    }
+
+    private void OnClaimedRewardChanged(ChangeEventArgs args)
+    {
+        _selectedClaimedRewardId = int.TryParse(args.Value?.ToString(), out var id) ? id : null;
+        if (_useLoyaltyPoints && _pointsToRedeem > MaxRedeemablePoints)
+        {
+            _pointsToRedeem = MaxRedeemablePoints;
+        }
     }
 
     private void ToggleLoyaltyPoints(ChangeEventArgs args)
@@ -494,6 +579,7 @@ else
                 PaymentMethod = _formModel.PaymentMethod,
                 Notes = _formModel.Notes,
                 PointsToRedeem = _useLoyaltyPoints ? Math.Min(_pointsToRedeem, MaxRedeemablePoints) : 0,
+                ClaimedRewardId = _loyalty.IsEnabled ? _selectedClaimedRewardId : null,
                 TransactionReference = _formModel.PaymentMethod == "MMQR" ? _formModel.TransactionReference?.Trim() : null,
                 ScreenshotUrl = _formModel.PaymentMethod == "MMQR" ? _formModel.ScreenshotUrl : null
             });

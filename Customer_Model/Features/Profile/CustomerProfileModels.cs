@@ -115,6 +115,33 @@ public sealed class GetCustomerRewardsResponseModel
     public decimal CurrentBalance { get; set; }
 
     public IReadOnlyList<CustomerRewardItemModel> Rewards { get; set; } = Array.Empty<CustomerRewardItemModel>();
+
+    public IReadOnlyList<CustomerClaimedRewardModel> ClaimedRewards { get; set; } = Array.Empty<CustomerClaimedRewardModel>();
+}
+
+public sealed class CustomerClaimedRewardModel
+{
+    public int CustomerClaimedRewardId { get; set; }
+
+    public string RewardId { get; set; } = string.Empty;
+
+    public string RewardName { get; set; } = string.Empty;
+
+    public string? RewardDescription { get; set; }
+
+    public decimal PointCost { get; set; }
+
+    public string RewardType { get; set; } = "General";
+
+    public decimal? DiscountPercent { get; set; }
+
+    public decimal? DiscountAmount { get; set; }
+
+    public bool IsUsed { get; set; }
+
+    public DateTime ClaimedAt { get; set; }
+
+    public DateTime? UsedAt { get; set; }
 }
 
 public sealed class ClaimCustomerRewardRequestModel
@@ -129,6 +156,8 @@ public sealed class ClaimCustomerRewardResponseModel
     public decimal UpdatedBalance { get; set; }
 
     public decimal LifetimePoints { get; set; }
+
+    public CustomerClaimedRewardModel? ClaimedReward { get; set; }
 }
 
 public sealed class SubmitContactFeedbackRequestModel

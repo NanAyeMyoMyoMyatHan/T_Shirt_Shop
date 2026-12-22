@@ -362,12 +362,34 @@ public sealed partial class CustomerProfileService : ICustomerProfileService
                 })
                 .ToList();
 
+            var claimedRewards = await _database.TblCustomerClaimedRewards
+                .AsNoTracking()
+                .Where(c => c.UserId == userId)
+                .OrderBy(c => c.IsUsed)
+                .ThenByDescending(c => c.ClaimedAt)
+                .Select(c => new CustomerClaimedRewardModel
+                {
+                    CustomerClaimedRewardId = c.CustomerClaimedRewardId,
+                    RewardId = c.RewardId,
+                    RewardName = c.RewardName,
+                    RewardDescription = c.RewardDescription,
+                    PointCost = c.PointCost,
+                    RewardType = c.RewardType,
+                    DiscountPercent = c.DiscountPercent,
+                    DiscountAmount = c.DiscountAmount,
+                    IsUsed = c.IsUsed,
+                    ClaimedAt = c.ClaimedAt,
+                    UsedAt = c.UsedAt
+                })
+                .ToListAsync(cancellationToken);
+
             return Result<GetCustomerRewardsResponseModel>.Success(
                 new GetCustomerRewardsResponseModel
                 {
                     IsEnabled = true,
                     CurrentBalance = loyalty?.CurrentBalance ?? 0m,
-                    Rewards = rewards
+                    Rewards = rewards,
+                    ClaimedRewards = claimedRewards
                 },
                 "Active rewards loaded.");
         }
@@ -400,10 +422,67 @@ public sealed partial class CustomerProfileService : ICustomerProfileService
                 return Result<ClaimCustomerRewardResponseModel>.ValidationError("Loyalty point system is currently disabled.");
             }
 
+            var requestedRewardId = request.RewardId.Trim();
+            var rewardsResult = await SendLoyaltyRequestAsync<object, List<ExternalRewardItem>>(
+                HttpMethod.Get,
+                "api/v1/rewards/active",
+                body: null,
+                nameof(ClaimRewardAsync),
+                cancellationToken);
+
+            if (!rewardsResult.IsSuccess)
+            {
+                return Result<ClaimCustomerRewardResponseModel>.SystemError("Unable to verify reward availability right now.");
+            }
+
+            var selectedReward = (rewardsResult.Data ?? new List<ExternalRewardItem>())
+                .FirstOrDefault(r => string.Equals(r.Id, requestedRewardId, StringComparison.OrdinalIgnoreCase) && r.IsActive);
+
+            if (selectedReward is null)
+            {
+                return Result<ClaimCustomerRewardResponseModel>.ValidationError("This reward is no longer available.");
+            }
+
+            if (selectedReward.StockQuantity <= 0)
+            {
+                return Result<ClaimCustomerRewardResponseModel>.ValidationError("This reward is currently out of stock.");
+            }
+
+            var preClaimLookup = await SendLoyaltyRequestAsync<object, ExternalLookupBalanceResponse>(
+                HttpMethod.Get,
+                $"api/v1/accounts/lookup/{Uri.EscapeDataString(userId.ToString())}",
+                body: null,
+                nameof(ClaimRewardAsync),
+                cancellationToken);
+
+            decimal availableBalance;
+            if (preClaimLookup.IsSuccess && preClaimLookup.Data is not null)
+            {
+                availableBalance = preClaimLookup.Data.CurrentBalance;
+                await UpsertLocalBalanceAsync(
+                    userId,
+                    preClaimLookup.Data.AccountId,
+                    preClaimLookup.Data.CurrentBalance,
+                    preClaimLookup.Data.LifetimePoints,
+                    cancellationToken);
+            }
+            else
+            {
+                var localLoyalty = await _database.TblCustomerLoyaltyPoints
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(l => l.UserId == userId, cancellationToken);
+                availableBalance = localLoyalty?.CurrentBalance ?? 0m;
+            }
+
+            if (availableBalance < selectedReward.PointCost)
+            {
+                return Result<ClaimCustomerRewardResponseModel>.ValidationError("You do not have enough points to claim this reward.");
+            }
+
             var payload = new ExternalClaimRewardRequest
             {
                 ExternalUserId = userId.ToString(),
-                RewardId = request.RewardId.Trim(),
+                RewardId = selectedReward.Id,
                 ReferenceId = $"claim-{userId}-{DateTime.UtcNow:yyyyMMddHHmmss}"
             };
 
@@ -443,18 +522,55 @@ public sealed partial class CustomerProfileService : ICustomerProfileService
                     cancellationToken);
             }
 
+            var nowUtc = DateTime.UtcNow;
+            var (rewardType, discountPercent, discountAmount) = ResolveRewardBenefit(
+                selectedReward.Name,
+                selectedReward.Description);
+
+            var claimedEntity = new TblCustomerClaimedReward
+            {
+                UserId = userId,
+                RewardId = selectedReward.Id,
+                RewardName = selectedReward.Name,
+                RewardDescription = selectedReward.Description,
+                PointCost = selectedReward.PointCost,
+                RewardType = rewardType,
+                DiscountPercent = discountPercent,
+                DiscountAmount = discountAmount,
+                ReferenceId = payload.ReferenceId,
+                IsUsed = false,
+                ClaimedAt = nowUtc
+            };
+
+            _database.TblCustomerClaimedRewards.Add(claimedEntity);
+            await _database.SaveChangesAsync(cancellationToken);
+
             _logger.LogInformation(
-                "[Customer_Domain] ClaimRewardAsync => Reward claimed. UserId={UserId}, RewardId={RewardId}, UpdatedBalance={UpdatedBalance}",
+                "[Customer_Domain] ClaimRewardAsync => Reward claimed. UserId={UserId}, RewardId={RewardId}, RewardType={RewardType}, UpdatedBalance={UpdatedBalance}",
                 userId,
                 request.RewardId,
+                rewardType,
                 updatedBalance);
 
             return Result<ClaimCustomerRewardResponseModel>.Success(
                 new ClaimCustomerRewardResponseModel
                 {
-                    RewardId = request.RewardId.Trim(),
+                    RewardId = selectedReward.Id,
                     UpdatedBalance = updatedBalance,
-                    LifetimePoints = lifetimePoints
+                    LifetimePoints = lifetimePoints,
+                    ClaimedReward = new CustomerClaimedRewardModel
+                    {
+                        CustomerClaimedRewardId = claimedEntity.CustomerClaimedRewardId,
+                        RewardId = claimedEntity.RewardId,
+                        RewardName = claimedEntity.RewardName,
+                        RewardDescription = claimedEntity.RewardDescription,
+                        PointCost = claimedEntity.PointCost,
+                        RewardType = claimedEntity.RewardType,
+                        DiscountPercent = claimedEntity.DiscountPercent,
+                        DiscountAmount = claimedEntity.DiscountAmount,
+                        IsUsed = claimedEntity.IsUsed,
+                        ClaimedAt = claimedEntity.ClaimedAt
+                    }
                 },
                 string.IsNullOrWhiteSpace(claimResult.Data.Message)
                     ? "Reward claimed successfully!"
@@ -601,43 +717,125 @@ public sealed partial class CustomerProfileService : ICustomerProfileService
         string callerMethod,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(_loyaltyOptions.BaseUrl)
-            || string.IsNullOrWhiteSpace(_loyaltyOptions.SystemId)
-            || string.IsNullOrWhiteSpace(_loyaltyOptions.ApiKey))
+        try
         {
-            return Result<TResponse>.SystemError("Loyalty API configuration is missing.");
-        }
+            if (string.IsNullOrWhiteSpace(_loyaltyOptions.BaseUrl)
+                || string.IsNullOrWhiteSpace(_loyaltyOptions.SystemId)
+                || string.IsNullOrWhiteSpace(_loyaltyOptions.ApiKey))
+            {
+                return Result<TResponse>.SystemError("Loyalty service is not configured.");
+            }
 
-        var client = _httpClientFactory.CreateClient(LoyaltyHttpClientName);
-        using var requestMessage = new HttpRequestMessage(method, relativePath);
-        if (body is not null)
-        {
-            requestMessage.Content = JsonContent.Create(body);
-        }
+            var client = _httpClientFactory.CreateClient(LoyaltyHttpClientName);
+            using var requestMessage = new HttpRequestMessage(method, relativePath);
+            if (body is not null)
+            {
+                requestMessage.Content = JsonContent.Create(body);
+            }
 
-        using var response = await client.SendAsync(requestMessage, cancellationToken);
-        if (!response.IsSuccessStatusCode)
+            using var response = await client.SendAsync(requestMessage, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                var errorContent = await response.Content.ReadAsStringAsync(cancellationToken);
+                _logger.LogWarning(
+                    "[Customer_Domain] {CallerMethod} => Loyalty API returned error. Path={Path}, StatusCode={StatusCode}, Body={Body}",
+                    callerMethod,
+                    relativePath,
+                    (int)response.StatusCode,
+                    errorContent);
+
+                return Result<TResponse>.ValidationError(ExtractFriendlyLoyaltyError(errorContent));
+            }
+
+            var data = await response.Content.ReadFromJsonAsync<TResponse>(cancellationToken: cancellationToken);
+            if (data is null)
+            {
+                return Result<TResponse>.SystemError("Loyalty service returned an empty response.");
+            }
+
+            return Result<TResponse>.Success(data);
+        }
+        catch (TaskCanceledException exception)
         {
             _logger.LogWarning(
-                "[Customer_Domain] {CallerMethod} => Loyalty API returned error. Path={Path}, StatusCode={StatusCode}",
+                exception,
+                "[Customer_Domain] {CallerMethod} => Loyalty API request timed out. Path={Path}",
                 callerMethod,
-                relativePath,
-                (int)response.StatusCode);
-
-            var errorContent = await response.Content.ReadAsStringAsync(cancellationToken);
-            return Result<TResponse>.ValidationError(
-                string.IsNullOrWhiteSpace(errorContent)
-                    ? "Could not complete loyalty request."
-                    : errorContent);
+                relativePath);
+            return Result<TResponse>.SystemError("Loyalty service request timed out. Please try again.");
         }
-
-        var data = await response.Content.ReadFromJsonAsync<TResponse>(cancellationToken: cancellationToken);
-        if (data is null)
+        catch (HttpRequestException exception)
         {
-            return Result<TResponse>.SystemError("Loyalty API returned an empty response.");
+            _logger.LogError(
+                exception,
+                "[Customer_Domain] {CallerMethod} => Failed to reach loyalty API. Path={Path}",
+                callerMethod,
+                relativePath);
+            return Result<TResponse>.SystemError("Unable to connect to loyalty service right now.");
+        }
+    }
+
+    private static string ExtractFriendlyLoyaltyError(string? errorContent)
+    {
+        if (string.IsNullOrWhiteSpace(errorContent))
+        {
+            return "Could not complete loyalty request.";
         }
 
-        return Result<TResponse>.Success(data);
+        var trimmed = errorContent.Trim();
+        if (trimmed.StartsWith('{'))
+        {
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(trimmed);
+                if (doc.RootElement.TryGetProperty("message", out var msgProp)
+                    && msgProp.ValueKind == System.Text.Json.JsonValueKind.String
+                    && !string.IsNullOrWhiteSpace(msgProp.GetString()))
+                {
+                    return msgProp.GetString()!;
+                }
+            }
+            catch
+            {
+                // Ignore malformed JSON and fall back to generic message.
+            }
+
+            return "Could not complete loyalty request.";
+        }
+
+        return trimmed;
+    }
+
+    private static (string RewardType, decimal? DiscountPercent, decimal? DiscountAmount) ResolveRewardBenefit(
+        string name,
+        string? description)
+    {
+        var combined = $"{name} {description}".Trim();
+
+        if (combined.Contains("free shipping", StringComparison.OrdinalIgnoreCase)
+            || combined.Contains("free delivery", StringComparison.OrdinalIgnoreCase)
+            || combined.Contains("free deli", StringComparison.OrdinalIgnoreCase))
+        {
+            return ("FreeShipping", null, null);
+        }
+
+        var percentMatch = System.Text.RegularExpressions.Regex.Match(combined, @"(\d+(?:\.\d+)?)\s*%");
+        if (percentMatch.Success && decimal.TryParse(percentMatch.Groups[1].Value, out var percent) && percent > 0m)
+        {
+            return ("PercentDiscount", Math.Min(100m, percent), null);
+        }
+
+        var amountMatch = System.Text.RegularExpressions.Regex.Match(combined, @"(\d[\d,]*)\s*(?:mmk|ks)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        if (amountMatch.Success)
+        {
+            var rawNumber = amountMatch.Groups[1].Value.Replace(",", string.Empty);
+            if (decimal.TryParse(rawNumber, out var amount) && amount > 0m)
+            {
+                return ("FixedDiscount", null, amount);
+            }
+        }
+
+        return ("General", null, null);
     }
 
     private sealed class ExternalRewardItem

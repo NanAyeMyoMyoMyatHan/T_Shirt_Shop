@@ -247,9 +247,17 @@ else
                     <h2 class="h5 fw-semibold mb-0">Available Rewards</h2>
                     <p class="small mb-0" style="color: var(--tl-text-secondary);">Redeem your loyalty points for TeeLove rewards.</p>
                 </div>
-                <span class="badge rounded-pill px-3 py-2" style="background-color: var(--tl-bg-secondary); color: var(--tl-brown-dark);">
-                    Balance: @_loyalty.CurrentBalance.ToString("N0") pts
-                </span>
+                <div class="d-flex align-items-center gap-2">
+                    <span class="badge rounded-pill px-3 py-2" style="background-color: var(--tl-bg-secondary); color: var(--tl-brown-dark);">
+                        Balance: @_loyalty.CurrentBalance.ToString("N0") pts
+                    </span>
+                    <button type="button"
+                            class="btn btn-sm tl-btn-outline"
+                            disabled="@(_isRefreshingRewards || _claimingRewardId is not null)"
+                            @onclick="RefreshRewardsAsync">
+                        @(_isRefreshingRewards ? "Refreshing..." : "Refresh")
+                    </button>
+                </div>
             </div>
 
             @if (_rewards.Count == 0)
@@ -311,6 +319,48 @@ else
                 </div>
             }
         </div>
+
+        @if (_claimedRewards.Count > 0)
+        {
+            <div class="tl-card p-4 mb-4">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <div>
+                        <h2 class="h5 fw-semibold mb-0">My Claimed Rewards</h2>
+                        <p class="small mb-0" style="color: var(--tl-text-secondary);">Use your available claimed rewards at checkout.</p>
+                    </div>
+                </div>
+
+                <div class="row g-3">
+                    @foreach (var claimed in _claimedRewards)
+                    {
+                        <div class="col-12 col-md-6 col-lg-4" @key="claimed.CustomerClaimedRewardId">
+                            <div class="p-3 rounded-3 border h-100 d-flex flex-column justify-content-between"
+                                 style="background-color: var(--tl-bg-primary); border-color: var(--tl-border) !important;">
+                                <div>
+                                    <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                        <div class="fw-semibold" style="color: var(--tl-brown-dark);">@claimed.RewardName</div>
+                                        <span class="badge rounded-pill px-2 py-1 @(claimed.IsUsed ? "bg-secondary" : "bg-success")">
+                                            @(claimed.IsUsed ? "Used" : "Ready to Use")
+                                        </span>
+                                    </div>
+                                    @if (!string.IsNullOrWhiteSpace(claimed.RewardDescription))
+                                    {
+                                        <p class="small mb-2" style="color: var(--tl-text-secondary);">@claimed.RewardDescription</p>
+                                    }
+                                </div>
+                                <div class="small" style="color: var(--tl-text-secondary);">
+                                    Claimed @claimed.ClaimedAt.ToLocalTime().ToString("yyyy-MM-dd")
+                                    @if (claimed.IsUsed && claimed.UsedAt.HasValue)
+                                    {
+                                        <span> &middot; Used @claimed.UsedAt.Value.ToLocalTime().ToString("yyyy-MM-dd")</span>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
     }
 
     @if (_activeSection == SectionAddresses)
@@ -391,6 +441,48 @@ else
                 </div>
             }
         </div>
+
+        @if (_claimedRewards.Count > 0)
+        {
+            <div class="tl-card p-4 mb-4">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <div>
+                        <h2 class="h5 fw-semibold mb-0">My Claimed Rewards</h2>
+                        <p class="small mb-0" style="color: var(--tl-text-secondary);">Use your available claimed rewards at checkout.</p>
+                    </div>
+                </div>
+
+                <div class="row g-3">
+                    @foreach (var claimed in _claimedRewards)
+                    {
+                        <div class="col-12 col-md-6 col-lg-4" @key="claimed.CustomerClaimedRewardId">
+                            <div class="p-3 rounded-3 border h-100 d-flex flex-column justify-content-between"
+                                 style="background-color: var(--tl-bg-primary); border-color: var(--tl-border) !important;">
+                                <div>
+                                    <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                        <div class="fw-semibold" style="color: var(--tl-brown-dark);">@claimed.RewardName</div>
+                                        <span class="badge rounded-pill px-2 py-1 @(claimed.IsUsed ? "bg-secondary" : "bg-success")">
+                                            @(claimed.IsUsed ? "Used" : "Ready to Use")
+                                        </span>
+                                    </div>
+                                    @if (!string.IsNullOrWhiteSpace(claimed.RewardDescription))
+                                    {
+                                        <p class="small mb-2" style="color: var(--tl-text-secondary);">@claimed.RewardDescription</p>
+                                    }
+                                </div>
+                                <div class="small" style="color: var(--tl-text-secondary);">
+                                    Claimed @claimed.ClaimedAt.ToLocalTime().ToString("yyyy-MM-dd")
+                                    @if (claimed.IsUsed && claimed.UsedAt.HasValue)
+                                    {
+                                        <span> &middot; Used @claimed.UsedAt.Value.ToLocalTime().ToString("yyyy-MM-dd")</span>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
     }
 
     @if (_activeSection == SectionPassword)
@@ -444,7 +536,9 @@ else
     private int _totalOrdersCount;
     private GetCustomerLoyaltyResponseModel _loyalty = new();
     private List<CustomerRewardItemModel> _rewards = new();
+    private List<CustomerClaimedRewardModel> _claimedRewards = new();
     private string? _claimingRewardId;
+    private bool _isRefreshingRewards;
     private List<CustomerAddressModel> _addresses = new();
     private bool _isLoading = true;
     private bool _savingProfile;
@@ -489,6 +583,7 @@ else
         if (rewardsTask.Result.IsSuccess && rewardsTask.Result.Data is not null)
         {
             _rewards = rewardsTask.Result.Data.Rewards.ToList();
+            _claimedRewards = rewardsTask.Result.Data.ClaimedRewards.ToList();
         }
 
         if (addrTask.Result.IsSuccess && addrTask.Result.Data is not null)
@@ -519,18 +614,33 @@ else
             _loyalty.LifetimePoints = result.Data.LifetimePoints;
             _loyalty.RedeemedPoints = Math.Max(0m, result.Data.LifetimePoints - result.Data.UpdatedBalance);
 
-            var rewardsResult = await ApiServices.GetRewardsAsync();
-            if (rewardsResult.IsSuccess && rewardsResult.Data is not null)
-            {
-                _rewards = rewardsResult.Data.Rewards.ToList();
-            }
-
+            await RefreshRewardsAsync();
             Notifications.ShowSuccess(result.Message);
         }
         else
         {
+            await RefreshRewardsAsync();
             Notifications.ShowError(result.Message);
         }
+    }
+
+    private async Task RefreshRewardsAsync()
+    {
+        _isRefreshingRewards = true;
+        var loyaltyResult = await ApiServices.GetLoyaltyAsync();
+        if (loyaltyResult.IsSuccess && loyaltyResult.Data is not null)
+        {
+            _loyalty = loyaltyResult.Data;
+        }
+
+        var rewardsResult = await ApiServices.GetRewardsAsync();
+        if (rewardsResult.IsSuccess && rewardsResult.Data is not null)
+        {
+            _rewards = rewardsResult.Data.Rewards.ToList();
+            _claimedRewards = rewardsResult.Data.ClaimedRewards.ToList();
+        }
+
+        _isRefreshingRewards = false;
     }
 
     private void OnFullNameInput(ChangeEventArgs args) =>

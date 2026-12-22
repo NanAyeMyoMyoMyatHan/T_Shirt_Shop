@@ -21,6 +21,8 @@ public partial class AppDbContext : DbContext
 
     public virtual DbSet<TblContactFeedback> TblContactFeedbacks { get; set; }
 
+    public virtual DbSet<TblCustomerClaimedReward> TblCustomerClaimedRewards { get; set; }
+
     public virtual DbSet<TblCustomerLoyaltyPoint> TblCustomerLoyaltyPoints { get; set; }
 
     public virtual DbSet<TblOrder> TblOrders { get; set; }
@@ -141,6 +143,35 @@ public partial class AppDbContext : DbContext
             entity.HasOne(d => d.DeletedByNavigation).WithMany(p => p.TblColors)
                 .HasForeignKey(d => d.DeletedBy)
                 .HasConstraintName("FK_Colors_DeletedBy");
+        });
+
+        modelBuilder.Entity<TblCustomerClaimedReward>(entity =>
+        {
+            entity.HasKey(e => e.CustomerClaimedRewardId);
+
+            entity.ToTable("tblCustomerClaimedReward");
+
+            entity.HasIndex(e => new { e.UserId, e.IsUsed }, "IX_tblCustomerClaimedReward_UserId_IsUsed");
+
+            entity.Property(e => e.RewardId).HasMaxLength(100);
+            entity.Property(e => e.RewardName).HasMaxLength(150);
+            entity.Property(e => e.RewardDescription).HasMaxLength(300);
+            entity.Property(e => e.PointCost).HasColumnType("decimal(18, 2)");
+            entity.Property(e => e.RewardType).HasMaxLength(50);
+            entity.Property(e => e.DiscountPercent).HasColumnType("decimal(5, 2)");
+            entity.Property(e => e.DiscountAmount).HasColumnType("decimal(18, 2)");
+            entity.Property(e => e.ReferenceId).HasMaxLength(100);
+            entity.Property(e => e.ClaimedAt).HasDefaultValueSql("(sysutcdatetime())");
+
+            entity.HasOne(d => d.User).WithMany()
+                .HasForeignKey(d => d.UserId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_tblCustomerClaimedReward_User");
+
+            entity.HasOne(d => d.UsedOrder).WithMany()
+                .HasForeignKey(d => d.UsedOrderId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_tblCustomerClaimedReward_Order");
         });
 
         modelBuilder.Entity<TblCustomerLoyaltyPoint>(entity =>

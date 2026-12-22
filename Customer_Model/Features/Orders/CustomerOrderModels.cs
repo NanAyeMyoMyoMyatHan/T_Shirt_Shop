@@ -20,6 +20,8 @@ public sealed class PlaceOrderRequestModel
 
     public int PointsToRedeem { get; set; }
 
+    public int? ClaimedRewardId { get; set; }
+
     public string? TransactionReference { get; set; }
 
     public string? ScreenshotUrl { get; set; }
@@ -39,6 +41,10 @@ public sealed class PlaceOrderResponseModel
     public decimal TotalAmount { get; set; }
 
     public decimal PointsDiscountAmount { get; set; }
+
+    public decimal RewardDiscountAmount { get; set; }
+
+    public string? AppliedRewardName { get; set; }
 
     public string OrderStatus { get; set; } = string.Empty;
 }
