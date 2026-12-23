@@ -149,7 +149,7 @@ else if (_products.Count > 0)
 </section>
 
 <!-- Customer Reviews -->
-<section class="mb-5">
+<section class="mb-2">
     <h2 class="h4 fw-semibold mb-3 text-center">Loved by Our Community</h2>
     <div class="row g-3">
         <div class="col-12 col-md-4">
@@ -176,38 +176,11 @@ else if (_products.Count > 0)
     </div>
 </section>
 
-<!-- Newsletter -->
-<section class="tl-card p-4 p-md-5 text-center">
-    <span class="font-script fs-3" style="color: var(--tl-brown-primary);">Stay in the loop ✉️</span>
-    <h2 class="h4 fw-semibold mt-1 mb-2">Get 10% Off Your First Mood</h2>
-    <p class="small mb-4" style="color: var(--tl-text-secondary);">Subscribe for cute new drops, restocks, and cozy styling tips.</p>
-
-    @if (_newsletterSubscribed)
-    {
-        <div class="tl-alert-success d-inline-block px-4">
-            Thank you for joining the TeeLove club! ❤️
-        </div>
-    }
-    else
-    {
-        <form class="d-flex flex-column flex-sm-row justify-content-center gap-2 mx-auto" style="max-width: 460px;" @onsubmit="SubscribeNewsletter" @onsubmit:preventDefault>
-            <input type="email"
-                   class="form-control tl-input"
-                   placeholder="Enter your email address"
-                   @bind="_newsletterEmail"
-                   required />
-            <button type="submit" class="btn tl-btn-primary text-nowrap">Subscribe</button>
-        </form>
-    }
-</section>
-
 @code {
     private List<CustomerCategoryOptionModel> _categories = new();
     private List<CustomerProductSummaryModel> _products = new();
     private CustomerProductSummaryModel? _featuredHeroProduct;
     private bool _isLoading = true;
-    private string _newsletterEmail = string.Empty;
-    private bool _newsletterSubscribed;
 
     protected override async Task OnInitializedAsync()
     {
@@ -238,14 +211,5 @@ else if (_products.Count > 0)
         if (lower.Contains("v-neck")) return "✨";
         if (lower.Contains("striped")) return "🎀";
         return "👕";
-    }
-
-    private void SubscribeNewsletter()
-    {
-        if (!string.IsNullOrWhiteSpace(_newsletterEmail))
-        {
-            _newsletterSubscribed = true;
-            _newsletterEmail = string.Empty;
-        }
     }
 }
