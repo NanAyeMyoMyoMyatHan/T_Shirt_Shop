@@ -497,30 +497,57 @@ public sealed class OrderService : IOrderService
             .AsNoTracking()
             .FirstOrDefaultAsync(u => u.UserId == order.UserId, cancellationToken);
 
+        var previousDeliveredOrder = await _database.TblOrders
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                o => o.UserId == order.UserId
+                     && o.OrderId != order.OrderId
+                     && o.OrderStatus == OrderStatuses.Delivered,
+                cancellationToken);
+
+        var isFirstPurchase = previousDeliveredOrder is null;
+        var eventKey = _loyaltyPointService.ResolveEventKey(isFirstPurchase, order.TotalAmount);
+        if (string.IsNullOrWhiteSpace(eventKey))
+        {
+            _logger.LogInformation(
+                "[Admin_Domain] AwardLoyaltyPointsForDeliveredOrderAsync => Order does not meet loyalty rule threshold. Skipping award. OrderId={OrderId}, TotalAmount={TotalAmount}, IsFirstPurchase={IsFirstPurchase}",
+                order.OrderId,
+                order.TotalAmount,
+                isFirstPurchase);
+            return;
+        }
+
         var loyaltyRequest = new AwardLoyaltyPointsRequestModel
         {
+            EventKey = eventKey,
             ExternalUserId = order.UserId.ToString(),
             CustomerAmount = order.TotalAmount,
             ReferenceId = order.OrderNumber,
             FullName = customer?.FullName ?? order.ShippingRecipientName,
             Email = customer?.Email,
             Mobile = !string.IsNullOrWhiteSpace(customer?.Phone) ? customer.Phone : order.ShippingPhoneNumber,
-            Description = $"Order {order.OrderNumber} delivered"
+            Description = isFirstPurchase
+                ? $"First-time order {order.OrderNumber} delivered"
+                : $"Order {order.OrderNumber} delivered"
         };
 
         var loyaltyResult = await _loyaltyPointService.AwardPointsAsync(loyaltyRequest, cancellationToken);
         if (!loyaltyResult.IsSuccess)
         {
             _logger.LogWarning(
-                "[Admin_Domain] AwardLoyaltyPointsForDeliveredOrderAsync => Order delivered, but awarding loyalty points failed. OrderId={OrderId}, Message={Message}",
+                "[Admin_Domain] AwardLoyaltyPointsForDeliveredOrderAsync => Order delivered, but awarding loyalty points failed. OrderId={OrderId}, EventKey={EventKey}, IsFirstPurchase={IsFirstPurchase}, Message={Message}",
                 order.OrderId,
+                eventKey,
+                isFirstPurchase,
                 loyaltyResult.Message);
             return;
         }
 
         _logger.LogInformation(
-            "[Admin_Domain] AwardLoyaltyPointsForDeliveredOrderAsync => Loyalty points awarded for delivered order. OrderId={OrderId}, CurrentBalance={CurrentBalance}",
+            "[Admin_Domain] AwardLoyaltyPointsForDeliveredOrderAsync => Loyalty points awarded for delivered order. OrderId={OrderId}, EventKey={EventKey}, IsFirstPurchase={IsFirstPurchase}, CurrentBalance={CurrentBalance}",
             order.OrderId,
+            eventKey,
+            isFirstPurchase,
             loyaltyResult.Data?.CurrentBalance);
     }
 

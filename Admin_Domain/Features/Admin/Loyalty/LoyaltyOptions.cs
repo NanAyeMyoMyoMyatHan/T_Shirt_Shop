@@ -13,4 +13,8 @@ public sealed class LoyaltyOptions
     public string ApiKey { get; set; } = string.Empty;
 
     public string EventKey { get; set; } = "order_completed";
+
+    public string FirstTimeEventKey { get; set; } = "First_Time";
+
+    public decimal OrderCompletedMinimumAmount { get; set; } = 1_000_000m;
 }

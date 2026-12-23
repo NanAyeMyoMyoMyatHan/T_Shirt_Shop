@@ -12,6 +12,7 @@ namespace Admin_Domain.Features.Admin.Loyalty;
 public interface ILoyaltyPointService
 {
     Task<bool> IsLoyaltyEnabledAsync(CancellationToken cancellationToken = default);
+    string? ResolveEventKey(bool isFirstPurchase, decimal orderAmount);
     Task<Result<LoyaltySettingsResponseModel>> GetSettingsAsync(CancellationToken cancellationToken = default);
     Task<Result<UpdateLoyaltyStatusResponseModel>> UpdateSystemStatusAsync(UpdateLoyaltyStatusRequestModel request, int actingUserId = 0, CancellationToken cancellationToken = default);
     Task<Result<GetCustomerLoyaltyPointsResponseModel>> GetCustomerPointsPagedListAsync(GetCustomerLoyaltyPointsRequestModel request, CancellationToken cancellationToken = default);
@@ -60,6 +61,26 @@ public sealed class LoyaltyPointService : ILoyaltyPointService
         }
 
         return bool.TryParse(setting.SettingValue, out var isEnabled) && isEnabled;
+    }
+
+    public string? ResolveEventKey(bool isFirstPurchase, decimal orderAmount)
+    {
+        if (isFirstPurchase)
+        {
+            if (!string.IsNullOrWhiteSpace(_options.FirstTimeEventKey))
+            {
+                return _options.FirstTimeEventKey.Trim();
+            }
+
+            return string.IsNullOrWhiteSpace(_options.EventKey) ? null : _options.EventKey.Trim();
+        }
+
+        if (orderAmount <= _options.OrderCompletedMinimumAmount)
+        {
+            return null;
+        }
+
+        return string.IsNullOrWhiteSpace(_options.EventKey) ? null : _options.EventKey.Trim();
     }
 
     public async Task<Result<LoyaltySettingsResponseModel>> GetSettingsAsync(CancellationToken cancellationToken = default)
@@ -255,7 +276,8 @@ public sealed class LoyaltyPointService : ILoyaltyPointService
             }
 
             _logger.LogInformation(
-                "[Admin_Domain] AwardPointsAsync => Loyalty points awarded. ReferenceId={ReferenceId}, CurrentBalance={CurrentBalance}",
+                "[Admin_Domain] AwardPointsAsync => Loyalty points awarded. EventKey={EventKey}, ReferenceId={ReferenceId}, CurrentBalance={CurrentBalance}",
+                request.EventKey,
                 request.ReferenceId,
                 apiResult.Data.CurrentBalance);
 
