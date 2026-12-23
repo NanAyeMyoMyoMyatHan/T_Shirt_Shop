@@ -582,10 +582,22 @@ a:hover {
     background-color: var(--tl-bg-primary);
     border: 1px solid var(--tl-border);
     border-radius: 1.5rem;
-    padding: 1.75rem 1.5rem;
+    padding: 0;
+    overflow: hidden;
     text-align: center;
     position: relative;
     margin: 1.5rem 0;
+    width: 100%;
+    max-width: 100%;
+    box-shadow: var(--tl-shadow-sm);
+}
+
+.tl-auth-illustration-img {
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    display: block;
+    object-fit: cover;
 }
 
 .tl-auth-deco {
