@@ -77,7 +77,10 @@ else
     <CustomerPagination PageNo="_pageNo"
                         PageSize="_pageSize"
                         TotalCount="_totalCount"
-                        OnPageChanged="HandlePageChangedAsync" />
+                        ItemLabel="orders"
+                        IsDisabled="_isLoading"
+                        OnPageChanged="HandlePageChangedAsync"
+                        OnPageSizeChanged="HandlePageSizeChangedAsync" />
 }
 
 @code {

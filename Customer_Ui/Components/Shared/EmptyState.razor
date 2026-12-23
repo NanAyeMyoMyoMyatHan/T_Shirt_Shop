@@ -2,9 +2,16 @@
     <div class="fs-1 mb-2">@Icon</div>
     <h2 class="h5 fw-semibold mb-2">@Title</h2>
     <p class="small mb-4" style="color: var(--tl-text-secondary);">@Message</p>
-    @if (!string.IsNullOrWhiteSpace(ActionText) && !string.IsNullOrWhiteSpace(ActionHref))
+    @if (!string.IsNullOrWhiteSpace(ActionText))
     {
-        <a href="@ActionHref" class="btn tl-btn-primary px-4">@ActionText</a>
+        if (OnAction.HasDelegate)
+        {
+            <button type="button" class="btn tl-btn-primary px-4" @onclick="() => OnAction.InvokeAsync()">@ActionText</button>
+        }
+        else if (!string.IsNullOrWhiteSpace(ActionHref))
+        {
+            <a href="@ActionHref" class="btn tl-btn-primary px-4">@ActionText</a>
+        }
     }
 </div>
 
@@ -14,4 +21,5 @@
     [Parameter] public string Message { get; set; } = string.Empty;
     [Parameter] public string? ActionText { get; set; }
     [Parameter] public string? ActionHref { get; set; }
+    [Parameter] public EventCallback OnAction { get; set; }
 }

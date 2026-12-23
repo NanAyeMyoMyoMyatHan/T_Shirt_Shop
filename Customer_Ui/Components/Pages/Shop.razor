@@ -1,53 +1,147 @@
 @page "/shop"
 @inject CustomerApiServices ApiServices
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
 
-<PageTitle>All T-Shirts - TeeLove</PageTitle>
+<PageTitle>@PageTitleText</PageTitle>
 
-<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
-    <div>
-        <h1 class="h3 fw-semibold mb-1">All T-Shirts</h1>
-        <p class="small mb-0" style="color: var(--tl-text-secondary);">
-            Showing @_products.Count of @_totalCount cute styles
-        </p>
-    </div>
+<!-- Shop Header -->
+<section class="tl-shop-header mb-4" aria-label="Shop header">
+    <nav class="tl-breadcrumb mb-2" aria-label="Breadcrumb">
+        <a href="/">Home</a>
+        <span aria-hidden="true">/</span>
+        @if (ActiveCategory is not null)
+        {
+            <button type="button" class="tl-breadcrumb-link" @onclick="() => SelectCategoryAsync(null)">Shop</button>
+            <span aria-hidden="true">/</span>
+            <span aria-current="page">@ActiveCategory.CategoryName</span>
+        }
+        else
+        {
+            <span aria-current="page">Shop</span>
+        }
+    </nav>
 
-    <div class="d-flex align-items-center gap-2">
-        <label class="small text-nowrap" style="color: var(--tl-text-secondary);" for="sortSelect">Sort by:</label>
-        <select id="sortSelect" class="form-select tl-select" style="min-width: 170px;" @bind="_sortBy" @bind:after="ApplyFiltersAsync">
-            <option value="">Newest Drops</option>
-            <option value="price_asc">Price: Low to High</option>
-            <option value="price_desc">Price: High to Low</option>
-            <option value="name_asc">Name: A to Z</option>
-        </select>
-    </div>
-</div>
-
-<!-- Filters Bar -->
-<div class="tl-card p-3 p-md-4 mb-4">
-    <div class="row g-3 align-items-end">
-        <div class="col-12 col-md-3">
-            <label class="form-label tl-label" for="shopSearchInput">Search</label>
-            <input id="shopSearchInput"
-                   type="search"
-                   class="form-control tl-input"
-                   placeholder="Search by name or style..."
-                   @bind="_search" />
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3">
+        <div>
+            <span class="tl-hero-pill mb-2">✨ TeeLove Collection</span>
+            <h1 class="tl-shop-title mb-1">@HeaderTitle</h1>
+            <p class="tl-shop-subtitle mb-0">@HeaderSubtitle</p>
         </div>
 
-        <div class="col-6 col-md-2">
-            <label class="form-label tl-label" for="categoryFilter">Category</label>
-            <select id="categoryFilter" class="form-select tl-select" @bind="_selectedCategoryId">
-                <option value="">All Categories</option>
-                @foreach (var category in _availableCategories)
+        <div class="tl-shop-stat-pill">
+            <div class="tl-shop-stat-count">@_totalCount</div>
+            <div class="tl-shop-stat-meta">
+                <span class="fw-semibold">@(HasActiveFilters ? "matching styles" : "styles available")</span>
+                @if (_totalCount > 0)
                 {
-                    <option value="@category.CategoryId">@category.CategoryName</option>
+                    <span class="small" style="color: var(--tl-text-secondary);">Showing @StartItem&ndash;@EndItem</span>
                 }
-            </select>
+            </div>
         </div>
+    </div>
+</section>
 
-        <div class="col-6 col-md-2">
+<!-- Category Chips -->
+@if (_availableCategories.Count > 0)
+{
+    <section class="mb-4" aria-label="Shop categories">
+        <div class="tl-category-chips" role="tablist" aria-label="Filter by category">
+            <button type="button"
+                    role="tab"
+                    aria-selected="@(!_selectedCategoryId.HasValue)"
+                    class="tl-category-chip @(!_selectedCategoryId.HasValue ? "active" : string.Empty)"
+                    disabled="@_isLoading"
+                    @onclick="() => SelectCategoryAsync(null)">
+                <span>All Tees</span>
+                <span class="tl-category-chip-count">@_totalCatalogCount</span>
+            </button>
+
+            @foreach (var category in _availableCategories)
+            {
+                var isSelected = _selectedCategoryId == category.CategoryId;
+                <button type="button"
+                        role="tab"
+                        aria-selected="@isSelected"
+                        class="tl-category-chip @(isSelected ? "active" : string.Empty)"
+                        disabled="@_isLoading"
+                        @onclick="() => SelectCategoryAsync(category.CategoryId)">
+                    <span>@category.CategoryName</span>
+                    <span class="tl-category-chip-count">@category.ProductCount</span>
+                </button>
+            }
+        </div>
+    </section>
+}
+
+<!-- Filter & Sort Toolbar -->
+<section class="tl-shop-toolbar tl-card p-3 p-md-4 mb-4" aria-label="Filter and sort products">
+    <div class="tl-shop-toolbar-top">
+        <form class="tl-shop-search-form" @onsubmit="ApplyFiltersAsync" @onsubmit:preventDefault>
+            <div class="tl-shop-search-wrap">
+                <span class="tl-shop-search-icon" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+                        <path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85zm-5.242.656a5 5 0 1 1 0-10 5 5 0 0 1 0 10z" />
+                    </svg>
+                </span>
+                <input id="shopSearchInput"
+                       type="search"
+                       class="form-control tl-input tl-shop-search-input"
+                       placeholder="Search by name, code, or style..."
+                       @bind="_search"
+                       @bind:event="oninput"
+                       aria-label="Search T-shirts" />
+                @if (!string.IsNullOrWhiteSpace(_search))
+                {
+                    <button type="button"
+                            class="tl-shop-search-clear"
+                            title="Clear search"
+                            aria-label="Clear search"
+                            @onclick="ClearSearchAsync">
+                        &times;
+                    </button>
+                }
+            </div>
+            <button type="submit" class="btn tl-btn-primary tl-shop-search-submit" disabled="@_isLoading">Search</button>
+        </form>
+
+        <div class="tl-shop-toolbar-actions">
+            <button type="button"
+                    class="btn tl-btn-outline d-md-none tl-filter-toggle-btn"
+                    @onclick="ToggleMobileFilters"
+                    aria-expanded="@_mobileFiltersOpen">
+                <span>Filters</span>
+                @if (ActiveSecondaryFilterCount > 0)
+                {
+                    <span class="tl-filter-count-dot">@ActiveSecondaryFilterCount</span>
+                }
+            </button>
+
+            <div class="d-flex align-items-center gap-2 tl-sort-wrap">
+                <label class="small text-nowrap mb-0" style="color: var(--tl-text-secondary);" for="sortSelect">Sort by:</label>
+                <select id="sortSelect"
+                        class="form-select tl-select tl-sort-select"
+                        disabled="@_isLoading"
+                        @bind="_sortBy"
+                        @bind:after="ApplyFiltersAsync">
+                    <option value="">Newest Drops</option>
+                    <option value="price_asc">Price: Low to High</option>
+                    <option value="price_desc">Price: High to Low</option>
+                    <option value="name_asc">Name: A to Z</option>
+                    <option value="name_desc">Name: Z to A</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    <div class="tl-shop-toolbar-filters @(_mobileFiltersOpen ? "open" : string.Empty)">
+        <div>
             <label class="form-label tl-label" for="colorFilter">Color</label>
-            <select id="colorFilter" class="form-select tl-select" @bind="_selectedColorId">
+            <select id="colorFilter"
+                    class="form-select tl-select"
+                    disabled="@_isLoading"
+                    @bind="_selectedColorId"
+                    @bind:after="ApplyFiltersAsync">
                 <option value="">All Colors</option>
                 @foreach (var color in _availableColors)
                 {
@@ -56,10 +150,14 @@
             </select>
         </div>
 
-        <div class="col-6 col-md-1">
+        <div>
             <label class="form-label tl-label" for="sizeFilter">Size</label>
-            <select id="sizeFilter" class="form-select tl-select" @bind="_selectedSizeId">
-                <option value="">All</option>
+            <select id="sizeFilter"
+                    class="form-select tl-select"
+                    disabled="@_isLoading"
+                    @bind="_selectedSizeId"
+                    @bind:after="ApplyFiltersAsync">
+                <option value="">All Sizes</option>
                 @foreach (var size in _availableSizes)
                 {
                     <option value="@size.SizeId">@size.SizeName</option>
@@ -67,24 +165,115 @@
             </select>
         </div>
 
-        <div class="col-6 col-md-2">
+        <div>
+            <label class="form-label tl-label" for="minPriceInput">Min Price (MMK)</label>
+            <input id="minPriceInput"
+                   type="number"
+                   min="0"
+                   step="1000"
+                   inputmode="numeric"
+                   class="form-control tl-input"
+                   placeholder="0"
+                   @bind="_minPrice" />
+        </div>
+
+        <div>
             <label class="form-label tl-label" for="maxPriceInput">Max Price (MMK)</label>
             <input id="maxPriceInput"
                    type="number"
                    min="0"
                    step="1000"
+                   inputmode="numeric"
                    class="form-control tl-input"
                    placeholder="Any"
                    @bind="_maxPrice" />
         </div>
 
-        <div class="col-6 col-md-2 d-flex gap-2">
-            <button type="button" class="btn tl-btn-primary w-100" @onclick="ApplyFiltersAsync">Apply</button>
-            <button type="button" class="btn tl-btn-outline" @onclick="ResetFiltersAsync" title="Reset">Reset</button>
+        <div class="d-flex align-items-end">
+            <label class="tl-stock-toggle" for="inStockOnlyToggle">
+                <input id="inStockOnlyToggle"
+                       type="checkbox"
+                       class="form-check-input mt-0"
+                       disabled="@_isLoading"
+                       @bind="_inStockOnly"
+                       @bind:after="ApplyFiltersAsync" />
+                <span>In Stock Only</span>
+            </label>
+        </div>
+
+        <div class="d-flex align-items-end gap-2">
+            <button type="button" class="btn tl-btn-secondary flex-grow-1" disabled="@_isLoading" @onclick="ApplyFiltersAsync">Apply</button>
+            @if (HasActiveFilters)
+            {
+                <button type="button" class="btn tl-btn-outline" disabled="@_isLoading" @onclick="ResetFiltersAsync">Reset</button>
+            }
         </div>
     </div>
-</div>
 
+    @if (!string.IsNullOrWhiteSpace(_errorMessage))
+    {
+        <div class="tl-alert-danger mt-3" role="alert">@_errorMessage</div>
+    }
+
+    @if (HasActiveFilters)
+    {
+        <div class="tl-active-filters mt-3 pt-3">
+            <span class="small fw-medium" style="color: var(--tl-text-secondary);">Active filters:</span>
+
+            @if (!string.IsNullOrWhiteSpace(_search))
+            {
+                <button type="button" class="tl-filter-tag" @onclick="ClearSearchAsync">
+                    <span>Search: &ldquo;@_search.Trim()&rdquo;</span>
+                    <span class="tl-filter-tag-x" aria-hidden="true">&times;</span>
+                </button>
+            }
+
+            @if (ActiveCategory is not null)
+            {
+                <button type="button" class="tl-filter-tag" @onclick="() => SelectCategoryAsync(null)">
+                    <span>Category: @ActiveCategory.CategoryName</span>
+                    <span class="tl-filter-tag-x" aria-hidden="true">&times;</span>
+                </button>
+            }
+
+            @if (ActiveColor is not null)
+            {
+                <button type="button" class="tl-filter-tag" @onclick="ClearColorAsync">
+                    <span>Color: @ActiveColor.ColorName</span>
+                    <span class="tl-filter-tag-x" aria-hidden="true">&times;</span>
+                </button>
+            }
+
+            @if (ActiveSize is not null)
+            {
+                <button type="button" class="tl-filter-tag" @onclick="ClearSizeAsync">
+                    <span>Size: @ActiveSize.SizeName</span>
+                    <span class="tl-filter-tag-x" aria-hidden="true">&times;</span>
+                </button>
+            }
+
+            @if (_minPrice.HasValue || _maxPrice.HasValue)
+            {
+                <button type="button" class="tl-filter-tag" @onclick="ClearPriceAsync">
+                    <span>Price: @FormatPriceRangeLabel()</span>
+                    <span class="tl-filter-tag-x" aria-hidden="true">&times;</span>
+                </button>
+            }
+
+            @if (_inStockOnly)
+            {
+                <button type="button" class="tl-filter-tag" @onclick="ClearInStockAsync">
+                    <span>In Stock Only</span>
+                    <span class="tl-filter-tag-x" aria-hidden="true">&times;</span>
+                </button>
+            }
+
+            <button type="button" class="tl-clear-all-btn ms-auto" @onclick="ResetFiltersAsync">Clear all</button>
+        </div>
+    }
+</section>
+
+<!-- Product Grid (Existing 4-column Product Cards) -->
 @if (_isLoading)
 {
     <LoadingIndicator Message="Finding your perfect tees..." />
@@ -95,7 +284,7 @@ else if (_products.Count == 0)
                 Title="No matching T-shirts found"
                 Message="Try clearing some filters or searching for another style."
                 ActionText="Show All Tees"
-                ActionHref="/shop" />
+                OnAction="ResetFiltersAsync" />
 }
 else
 {
@@ -109,7 +298,10 @@ else
     <CustomerPagination PageNo="_pageNo"
                         PageSize="_pageSize"
                         TotalCount="_totalCount"
-                        OnPageChanged="HandlePageChangedAsync" />
+                        ItemLabel="styles"
+                        IsDisabled="_isLoading"
+                        OnPageChanged="HandlePageChangedAsync"
+                        OnPageSizeChanged="HandlePageSizeChangedAsync" />
 }
 
 @if (_quickViewProduct is not null)
@@ -169,8 +361,29 @@ else
     [SupplyParameterFromQuery(Name = "categoryId")]
     public int? CategoryIdQuery { get; set; }
 
+    [SupplyParameterFromQuery(Name = "colorId")]
+    public int? ColorIdQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "sizeId")]
+    public int? SizeIdQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "minPrice")]
+    public decimal? MinPriceQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "maxPrice")]
+    public decimal? MaxPriceQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "inStockOnly")]
+    public bool? InStockOnlyQuery { get; set; }
+
     [SupplyParameterFromQuery(Name = "sort")]
     public string? SortQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "pageNo")]
+    public int? PageNoQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "pageSize")]
+    public int? PageSizeQuery { get; set; }
 
     private List<CustomerProductSummaryModel> _products = new();
     private List<CustomerCategoryOptionModel> _availableCategories = new();
@@ -182,30 +395,114 @@ else
     private int? _selectedCategoryId;
     private int? _selectedColorId;
     private int? _selectedSizeId;
+    private decimal? _minPrice;
     private decimal? _maxPrice;
+    private bool _inStockOnly;
     private string _sortBy = string.Empty;
     private int _pageNo = DevCode.DefaultPageNo;
-    private int _pageSize = 20;
+    private int _pageSize = DevCode.DefaultShopPageSize;
     private int _totalCount;
+    private int _totalCatalogCount;
     private bool _isLoading = true;
+    private bool _mobileFiltersOpen;
+    private string? _errorMessage;
+
+    private CustomerCategoryOptionModel? ActiveCategory =>
+        _selectedCategoryId.HasValue
+            ? _availableCategories.FirstOrDefault(c => c.CategoryId == _selectedCategoryId.Value)
+            : null;
+
+    private CustomerColorOptionModel? ActiveColor =>
+        _selectedColorId.HasValue
+            ? _availableColors.FirstOrDefault(c => c.ColorId == _selectedColorId.Value)
+            : null;
+
+    private CustomerSizeOptionModel? ActiveSize =>
+        _selectedSizeId.HasValue
+            ? _availableSizes.FirstOrDefault(s => s.SizeId == _selectedSizeId.Value)
+            : null;
+
+    private bool HasActiveFilters =>
+        !string.IsNullOrWhiteSpace(_search)
+        || _selectedCategoryId.HasValue
+        || _selectedColorId.HasValue
+        || _selectedSizeId.HasValue
+        || _minPrice.HasValue
+        || _maxPrice.HasValue
+        || _inStockOnly;
+
+    private int ActiveSecondaryFilterCount =>
+        (_selectedColorId.HasValue ? 1 : 0)
+        + (_selectedSizeId.HasValue ? 1 : 0)
+        + (_minPrice.HasValue || _maxPrice.HasValue ? 1 : 0)
+        + (_inStockOnly ? 1 : 0);
+
+    private int StartItem => _pageNo.GetStartItemNumber(_pageSize, _totalCount);
+    private int EndItem => _pageNo.GetEndItemNumber(_pageSize, _totalCount);
+
+    private string PageTitleText =>
+        ActiveCategory is not null
+            ? $"{ActiveCategory.CategoryName} - TeeLove"
+            : "Shop All T-Shirts - TeeLove";
+
+    private string HeaderTitle
+    {
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(_search))
+            {
+                return $"Results for \"{_search.Trim()}\"";
+            }
+
+            return ActiveCategory?.CategoryName ?? "Shop All T-Shirts";
+        }
+    }
+
+    private string HeaderSubtitle
+    {
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(_search))
+            {
+                return "Explore matching TeeLove cuts, colors, and sizes tailored to your search.";
+            }
+
+            if (ActiveCategory is not null)
+            {
+                return $"Browse our curated {ActiveCategory.CategoryName.ToLowerInvariant()} crafted from soft everyday cotton.";
+            }
+
+            return "Thoughtfully crafted combed cotton T-shirts in warm, easy-to-style everyday tones.";
+        }
+    }
 
     protected override async Task OnParametersSetAsync()
     {
-        _search = SearchQuery;
-        if (CategoryIdQuery.HasValue && CategoryIdQuery.Value > 0)
-        {
-            _selectedCategoryId = CategoryIdQuery.Value;
-        }
-        if (!string.IsNullOrWhiteSpace(SortQuery))
-        {
-            _sortBy = SortQuery;
-        }
+        _search = string.IsNullOrWhiteSpace(SearchQuery) ? null : SearchQuery.Trim();
+        _selectedCategoryId = CategoryIdQuery.HasValue && CategoryIdQuery.Value > 0 ? CategoryIdQuery.Value : null;
+        _selectedColorId = ColorIdQuery.HasValue && ColorIdQuery.Value > 0 ? ColorIdQuery.Value : null;
+        _selectedSizeId = SizeIdQuery.HasValue && SizeIdQuery.Value > 0 ? SizeIdQuery.Value : null;
+        _minPrice = MinPriceQuery;
+        _maxPrice = MaxPriceQuery;
+        _inStockOnly = InStockOnlyQuery == true;
+        _sortBy = NormalizeSortQuery(SortQuery);
+        _pageNo = PageNoQuery.HasValue ? PageNoQuery.Value.NormalizePageNo() : DevCode.DefaultPageNo;
+        _pageSize = PageSizeQuery.HasValue && PageSizeQuery.Value.IsValidPageSize()
+            ? PageSizeQuery.Value
+            : DevCode.DefaultShopPageSize;
 
         await LoadProductsAsync();
     }
 
     private async Task LoadProductsAsync()
     {
+        _errorMessage = ValidatePriceInputs();
+        if (!string.IsNullOrWhiteSpace(_errorMessage))
+        {
+            _isLoading = false;
+            return;
+        }
+
         _isLoading = true;
 
         var result = await ApiServices.GetProductsAsync(new GetCustomerProductsRequestModel
@@ -214,7 +511,9 @@ else
             CategoryId = _selectedCategoryId,
             ColorId = _selectedColorId,
             SizeId = _selectedSizeId,
+            MinPrice = _minPrice,
             MaxPrice = _maxPrice,
+            InStockOnly = _inStockOnly ? true : null,
             SortBy = _sortBy,
             PageNo = _pageNo,
             PageSize = _pageSize
@@ -227,6 +526,16 @@ else
             _availableColors = result.Data.AvailableColors.ToList();
             _availableSizes = result.Data.AvailableSizes.ToList();
             _totalCount = result.Data.TotalCount;
+            _totalCatalogCount = result.Data.TotalCatalogCount;
+            _pageNo = result.Data.PageNo;
+            _pageSize = result.Data.PageSize;
+            _errorMessage = null;
+        }
+        else
+        {
+            _errorMessage = string.IsNullOrWhiteSpace(result.Message)
+                ? "Unable to load products right now. Please try again."
+                : result.Message;
         }
 
         _isLoading = false;
@@ -234,8 +543,58 @@ else
 
     private async Task ApplyFiltersAsync()
     {
+        _errorMessage = ValidatePriceInputs();
+        if (!string.IsNullOrWhiteSpace(_errorMessage))
+        {
+            return;
+        }
+
         _pageNo = DevCode.DefaultPageNo;
-        await LoadProductsAsync();
+        await NavigateOrReloadAsync();
+    }
+
+    private async Task SelectCategoryAsync(int? categoryId)
+    {
+        _selectedCategoryId = categoryId;
+        _pageNo = DevCode.DefaultPageNo;
+        await NavigateOrReloadAsync();
+    }
+
+    private async Task ClearSearchAsync()
+    {
+        _search = null;
+        _pageNo = DevCode.DefaultPageNo;
+        await NavigateOrReloadAsync();
+    }
+
+    private async Task ClearColorAsync()
+    {
+        _selectedColorId = null;
+        _pageNo = DevCode.DefaultPageNo;
+        await NavigateOrReloadAsync();
+    }
+
+    private async Task ClearSizeAsync()
+    {
+        _selectedSizeId = null;
+        _pageNo = DevCode.DefaultPageNo;
+        await NavigateOrReloadAsync();
+    }
+
+    private async Task ClearPriceAsync()
+    {
+        _minPrice = null;
+        _maxPrice = null;
+        _errorMessage = null;
+        _pageNo = DevCode.DefaultPageNo;
+        await NavigateOrReloadAsync();
+    }
+
+    private async Task ClearInStockAsync()
+    {
+        _inStockOnly = false;
+        _pageNo = DevCode.DefaultPageNo;
+        await NavigateOrReloadAsync();
     }
 
     private async Task ResetFiltersAsync()
@@ -244,24 +603,164 @@ else
         _selectedCategoryId = null;
         _selectedColorId = null;
         _selectedSizeId = null;
+        _minPrice = null;
         _maxPrice = null;
+        _inStockOnly = false;
         _sortBy = string.Empty;
         _pageNo = DevCode.DefaultPageNo;
-        await LoadProductsAsync();
+        _errorMessage = null;
+        await NavigateOrReloadAsync();
     }
 
     private async Task HandlePageChangedAsync(int newPage)
     {
         _pageNo = newPage;
-        await LoadProductsAsync();
+        await NavigateOrReloadAsync();
+        await ScrollToTopAsync();
     }
 
     private async Task HandlePageSizeChangedAsync(int newSize)
     {
+        if (!newSize.IsValidPageSize())
+        {
+            return;
+        }
+
         _pageSize = newSize;
         _pageNo = DevCode.DefaultPageNo;
-        await LoadProductsAsync();
+        await NavigateOrReloadAsync();
+        await ScrollToTopAsync();
     }
+
+    private async Task NavigateOrReloadAsync()
+    {
+        var targetUrl = BuildShopUrl();
+        var currentRelative = "/" + Navigation.ToBaseRelativePath(Navigation.Uri);
+
+        if (string.Equals(targetUrl, currentRelative, StringComparison.Ordinal))
+        {
+            await LoadProductsAsync();
+            return;
+        }
+
+        Navigation.NavigateTo(targetUrl, replace: true);
+    }
+
+    private string BuildShopUrl()
+    {
+        var query = new List<string>();
+
+        if (!string.IsNullOrWhiteSpace(_search))
+        {
+            query.Add($"search={Uri.EscapeDataString(_search.Trim())}");
+        }
+
+        if (_selectedCategoryId.HasValue && _selectedCategoryId.Value > 0)
+        {
+            query.Add($"categoryId={_selectedCategoryId.Value}");
+        }
+
+        if (_selectedColorId.HasValue && _selectedColorId.Value > 0)
+        {
+            query.Add($"colorId={_selectedColorId.Value}");
+        }
+
+        if (_selectedSizeId.HasValue && _selectedSizeId.Value > 0)
+        {
+            query.Add($"sizeId={_selectedSizeId.Value}");
+        }
+
+        if (_minPrice.HasValue)
+        {
+            query.Add($"minPrice={_minPrice.Value}");
+        }
+
+        if (_maxPrice.HasValue)
+        {
+            query.Add($"maxPrice={_maxPrice.Value}");
+        }
+
+        if (_inStockOnly)
+        {
+            query.Add("inStockOnly=true");
+        }
+
+        if (!string.IsNullOrWhiteSpace(_sortBy))
+        {
+            query.Add($"sort={Uri.EscapeDataString(_sortBy)}");
+        }
+
+        if (_pageNo > DevCode.DefaultPageNo)
+        {
+            query.Add($"pageNo={_pageNo}");
+        }
+
+        if (_pageSize != DevCode.DefaultShopPageSize)
+        {
+            query.Add($"pageSize={_pageSize}");
+        }
+
+        return query.Count == 0 ? "/shop" : $"/shop?{string.Join("&", query)}";
+    }
+
+    private string? ValidatePriceInputs()
+    {
+        if (_minPrice.HasValue && _minPrice.Value < 0)
+        {
+            return "Minimum price cannot be negative.";
+        }
+
+        if (_maxPrice.HasValue && _maxPrice.Value < 0)
+        {
+            return "Maximum price cannot be negative.";
+        }
+
+        if (_minPrice.HasValue && _maxPrice.HasValue && _minPrice.Value > _maxPrice.Value)
+        {
+            return "Minimum price cannot be greater than maximum price.";
+        }
+
+        return null;
+    }
+
+    private static string NormalizeSortQuery(string? sortQuery)
+    {
+        var value = sortQuery?.Trim().ToLowerInvariant() ?? string.Empty;
+        return value switch
+        {
+            "price_asc" or "price_desc" or "name_asc" or "name_desc" => value,
+            _ => string.Empty
+        };
+    }
+
+    private string FormatPriceRangeLabel()
+    {
+        if (_minPrice.HasValue && _maxPrice.HasValue)
+        {
+            return $"{_minPrice.Value:N0}–{_maxPrice.Value:N0} MMK";
+        }
+
+        if (_minPrice.HasValue)
+        {
+            return $"From {_minPrice.Value:N0} MMK";
+        }
+
+        return $"Up to {_maxPrice!.Value:N0} MMK";
+    }
+
+    private async Task ScrollToTopAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("window.scrollTo", new { top = 0, behavior = "smooth" });
+        }
+        catch
+        {
+            // Ignore scroll interop failures when prerendering or disconnected.
+        }
+    }
+
+    private void ToggleMobileFilters() => _mobileFiltersOpen = !_mobileFiltersOpen;
 
     private void OpenQuickView(CustomerProductSummaryModel product) => _quickViewProduct = product;
 

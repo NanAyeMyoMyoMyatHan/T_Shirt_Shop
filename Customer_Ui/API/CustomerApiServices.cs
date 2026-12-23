@@ -170,6 +170,11 @@ public sealed class CustomerApiServices
             query.Add($"maxPrice={request.MaxPrice.Value}");
         }
 
+        if (request.InStockOnly == true)
+        {
+            query.Add("inStockOnly=true");
+        }
+
         if (!string.IsNullOrWhiteSpace(request.SortBy))
         {
             query.Add($"sortBy={Uri.EscapeDataString(request.SortBy)}");

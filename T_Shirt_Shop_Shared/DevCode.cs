@@ -4,8 +4,9 @@ public static class DevCode
 {
     public const int DefaultPageNo = 1;
     public const int DefaultPageSize = 10;
+    public const int DefaultShopPageSize = 8;
 
-    public static IReadOnlyList<int> PageSizeOptions { get; } = Array.AsReadOnly(new[] { 10, 20, 50, 100 });
+    public static IReadOnlyList<int> PageSizeOptions { get; } = Array.AsReadOnly(new[] { 8, 10, 20, 50, 100 });
 
     public static bool IsValidPageSize(this int pageSize)
     {

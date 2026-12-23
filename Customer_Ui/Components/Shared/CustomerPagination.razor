@@ -1,61 +1,149 @@
-@if (TotalPages > 1)
+@if (TotalCount > 0)
 {
-    <nav class="d-flex justify-content-center mt-4" aria-label="Pagination">
-        <ul class="pagination pagination-sm mb-0 gap-1">
-            <li class="page-item @(!HasPrevious ? "disabled" : string.Empty)">
-                <button type="button"
-                        class="page-link rounded-pill px-3"
-                        style="color: var(--tl-text-primary); border-color: var(--tl-border); background-color: var(--tl-bg-card);"
-                        disabled="@(!HasPrevious)"
-                        @onclick="() => GoToPageAsync(NormalizedPageNo - 1)">
-                    Previous
-                </button>
-            </li>
+    <div class="tl-pagination-bar mt-4">
+        <div class="tl-pagination-summary">
+            Showing <strong>@StartItem</strong>&ndash;<strong>@EndItem</strong> of <strong>@TotalCount</strong> @ItemLabel
+        </div>
 
-            @foreach (var pageNumber in VisiblePages)
+        <div class="tl-pagination-controls">
+            @if (OnPageSizeChanged.HasDelegate)
             {
-                var isCurrent = pageNumber == NormalizedPageNo;
-                <li class="page-item">
-                    <button type="button"
-                            class="page-link rounded-circle"
-                            style="width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center; @(isCurrent ? "background-color: var(--tl-brown-primary); border-color: var(--tl-brown-primary); color: #FFFFFF;" : "background-color: var(--tl-bg-card); border-color: var(--tl-border); color: var(--tl-text-primary);")"
-                            @onclick="() => GoToPageAsync(pageNumber)">
-                        @pageNumber
-                    </button>
-                </li>
+                <div class="d-flex align-items-center gap-2">
+                    <label class="tl-pagination-label mb-0" for="@_selectId">Show:</label>
+                    <select id="@_selectId"
+                            class="form-select form-select-sm tl-select tl-pagesize-select"
+                            value="@NormalizedPageSize"
+                            disabled="@IsDisabled"
+                            @onchange="HandlePageSizeChangedAsync">
+                        @foreach (var size in DevCode.PageSizeOptions)
+                        {
+                            <option value="@size">@size / page</option>
+                        }
+                    </select>
+                </div>
             }
 
-            <li class="page-item @(!HasNext ? "disabled" : string.Empty)">
-                <button type="button"
-                        class="page-link rounded-pill px-3"
-                        style="color: var(--tl-text-primary); border-color: var(--tl-border); background-color: var(--tl-bg-card);"
-                        disabled="@(!HasNext)"
-                        @onclick="() => GoToPageAsync(NormalizedPageNo + 1)">
-                    Next
-                </button>
-            </li>
-        </ul>
-    </nav>
+            @if (TotalPages > 1)
+            {
+                <nav aria-label="Pagination">
+                    <ul class="pagination pagination-sm mb-0 tl-pagination-list">
+                        <li class="page-item @(!HasPrevious || IsDisabled ? "disabled" : string.Empty)">
+                            <button type="button"
+                                    class="tl-page-nav-btn"
+                                    disabled="@(IsDisabled || !HasPrevious)"
+                                    @onclick="() => GoToPageAsync(NormalizedPageNo - 1)">
+                                &larr; Previous
+                            </button>
+                        </li>
+
+                        @if (ShowFirstPage)
+                        {
+                            <li class="page-item">
+                                <button type="button"
+                                        class="tl-page-num-btn"
+                                        disabled="@IsDisabled"
+                                        @onclick="() => GoToPageAsync(DevCode.DefaultPageNo)">
+                                    @DevCode.DefaultPageNo
+                                </button>
+                            </li>
+                        }
+
+                        @if (ShowLeadingEllipsis)
+                        {
+                            <li class="page-item disabled" aria-hidden="true">
+                                <span class="tl-page-ellipsis">&hellip;</span>
+                            </li>
+                        }
+
+                        @foreach (var pageNumber in VisiblePages)
+                        {
+                            var isCurrent = pageNumber == NormalizedPageNo;
+                            <li class="page-item">
+                                <button type="button"
+                                        class="tl-page-num-btn @(isCurrent ? "active" : string.Empty)"
+                                        disabled="@IsDisabled"
+                                        aria-current="@(isCurrent ? "page" : null)"
+                                        @onclick="() => GoToPageAsync(pageNumber)">
+                                    @pageNumber
+                                </button>
+                            </li>
+                        }
+
+                        @if (ShowTrailingEllipsis)
+                        {
+                            <li class="page-item disabled" aria-hidden="true">
+                                <span class="tl-page-ellipsis">&hellip;</span>
+                            </li>
+                        }
+
+                        @if (ShowLastPage)
+                        {
+                            <li class="page-item">
+                                <button type="button"
+                                        class="tl-page-num-btn"
+                                        disabled="@IsDisabled"
+                                        @onclick="() => GoToPageAsync(TotalPages)">
+                                    @TotalPages
+                                </button>
+                            </li>
+                        }
+
+                        <li class="page-item @(!HasNext || IsDisabled ? "disabled" : string.Empty)">
+                            <button type="button"
+                                    class="tl-page-nav-btn"
+                                    disabled="@(IsDisabled || !HasNext)"
+                                    @onclick="() => GoToPageAsync(NormalizedPageNo + 1)">
+                                Next &rarr;
+                            </button>
+                        </li>
+                    </ul>
+                </nav>
+            }
+        </div>
+    </div>
 }
 
 @code {
+    private readonly string _selectId = $"customerPageSize_{Guid.NewGuid():N}";
+
     [Parameter] public int PageNo { get; set; } = DevCode.DefaultPageNo;
     [Parameter] public int PageSize { get; set; } = DevCode.DefaultPageSize;
     [Parameter] public int TotalCount { get; set; }
+    [Parameter] public string ItemLabel { get; set; } = "items";
+    [Parameter] public bool IsDisabled { get; set; }
     [Parameter] public EventCallback<int> OnPageChanged { get; set; }
+    [Parameter] public EventCallback<int> OnPageSizeChanged { get; set; }
 
-    private int TotalPages => TotalCount.GetTotalPages(PageSize);
-    private int NormalizedPageNo => PageNo.ClampPageNo(TotalCount, PageSize);
+    private int NormalizedPageSize => PageSize.NormalizePageSize();
+    private int TotalPages => TotalCount.GetTotalPages(NormalizedPageSize);
+    private int NormalizedPageNo => PageNo.ClampPageNo(TotalCount, NormalizedPageSize);
+    private int StartItem => NormalizedPageNo.GetStartItemNumber(NormalizedPageSize, TotalCount);
+    private int EndItem => NormalizedPageNo.GetEndItemNumber(NormalizedPageSize, TotalCount);
     private bool HasPrevious => NormalizedPageNo.HasPreviousPage();
-    private bool HasNext => NormalizedPageNo.HasNextPage(TotalCount, PageSize);
-    private IReadOnlyList<int> VisiblePages => NormalizedPageNo.GetVisiblePageNumbers(TotalCount, PageSize);
+    private bool HasNext => NormalizedPageNo.HasNextPage(TotalCount, NormalizedPageSize);
+    private IReadOnlyList<int> VisiblePages => NormalizedPageNo.GetVisiblePageNumbers(TotalCount, NormalizedPageSize);
+    private bool ShowFirstPage => VisiblePages.Count > 0 && VisiblePages[0] > DevCode.DefaultPageNo;
+    private bool ShowLeadingEllipsis => VisiblePages.Count > 0 && VisiblePages[0] > DevCode.DefaultPageNo + 1;
+    private bool ShowLastPage => VisiblePages.Count > 0 && VisiblePages[^1] < TotalPages;
+    private bool ShowTrailingEllipsis => VisiblePages.Count > 0 && VisiblePages[^1] < TotalPages - 1;
 
     private async Task GoToPageAsync(int pageNumber)
     {
-        var clamped = pageNumber.ClampPageNo(TotalCount, PageSize);
-        if (clamped != NormalizedPageNo)
+        var clamped = pageNumber.ClampPageNo(TotalCount, NormalizedPageSize);
+        if (clamped != NormalizedPageNo && OnPageChanged.HasDelegate)
         {
             await OnPageChanged.InvokeAsync(clamped);
+        }
+    }
+
+    private async Task HandlePageSizeChangedAsync(ChangeEventArgs args)
+    {
+        if (int.TryParse(args.Value?.ToString(), out var selectedSize)
+            && selectedSize.IsValidPageSize()
+            && selectedSize != NormalizedPageSize
+            && OnPageSizeChanged.HasDelegate)
+        {
+            await OnPageSizeChanged.InvokeAsync(selectedSize);
         }
     }
 }

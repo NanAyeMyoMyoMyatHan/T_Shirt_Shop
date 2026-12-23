@@ -20,11 +20,16 @@ public interface ICustomerCatalogService
 public sealed class CustomerCatalogService : ICustomerCatalogService
 {
     private readonly AppDbContext _database;
+    private readonly CustomerCatalogValidationPolicy _validationPolicy;
     private readonly ILogger<CustomerCatalogService> _logger;
 
-    public CustomerCatalogService(AppDbContext database, ILogger<CustomerCatalogService> logger)
+    public CustomerCatalogService(
+        AppDbContext database,
+        CustomerCatalogValidationPolicy validationPolicy,
+        ILogger<CustomerCatalogService> logger)
     {
         _database = database;
+        _validationPolicy = validationPolicy;
         _logger = logger;
     }
 
@@ -35,6 +40,21 @@ public sealed class CustomerCatalogService : ICustomerCatalogService
         try
         {
             request ??= new GetCustomerProductsRequestModel();
+
+            _logger.LogInformation(
+                "[Customer_Domain] GetProductsAsync => Loading customer catalog products. PageNo={PageNo} PageSize={PageSize} CategoryId={CategoryId}",
+                request.PageNo,
+                request.PageSize,
+                request.CategoryId);
+
+            var validationResult = _validationPolicy.ValidateGetProducts(request);
+            if (!validationResult.IsSuccess)
+            {
+                _logger.LogWarning(
+                    "[Customer_Domain] GetProductsAsync => Catalog filter validation failed. Message={Message}",
+                    validationResult.Message);
+                return Result<GetCustomerProductsResponseModel>.ValidationError(validationResult.Message);
+            }
 
             var pageNo = request.PageNo.NormalizePageNo();
             var pageSize = request.PageSize.NormalizePageSize();
@@ -82,6 +102,11 @@ public sealed class CustomerCatalogService : ICustomerCatalogService
             var sizeLookup = sizes.ToDictionary(s => s.SizeId);
 
             var summaries = BuildProductSummaries(products, variants, images, categoryLookup, colorLookup, sizeLookup);
+            var totalCatalogCount = summaries.Count;
+            var categoryProductCounts = summaries
+                .Where(p => p.CategoryId.HasValue)
+                .GroupBy(p => p.CategoryId!.Value)
+                .ToDictionary(g => g.Key, g => g.Count());
 
             IEnumerable<CustomerProductSummaryModel> filtered = summaries;
 
@@ -120,20 +145,33 @@ public sealed class CustomerCatalogService : ICustomerCatalogService
                 filtered = filtered.Where(p => p.MinPrice <= request.MaxPrice.Value);
             }
 
-            filtered = (request.SortBy ?? string.Empty).ToLowerInvariant() switch
+            if (request.InStockOnly == true)
             {
-                "price_asc" => filtered.OrderBy(p => p.MinPrice),
-                "price_desc" => filtered.OrderByDescending(p => p.MinPrice),
+                filtered = filtered.Where(p => p.IsInStock);
+            }
+
+            filtered = (request.SortBy?.Trim() ?? string.Empty).ToLowerInvariant() switch
+            {
+                "price_asc" => filtered.OrderBy(p => p.MinPrice).ThenBy(p => p.ProductName),
+                "price_desc" => filtered.OrderByDescending(p => p.MinPrice).ThenBy(p => p.ProductName),
                 "name_asc" => filtered.OrderBy(p => p.ProductName),
+                "name_desc" => filtered.OrderByDescending(p => p.ProductName),
+                "newest" => filtered,
                 _ => filtered
             };
 
             var filteredList = filtered.ToList();
             var totalCount = filteredList.Count;
+            var effectivePageNo = pageNo.ClampPageNo(totalCount, pageSize);
             var paged = filteredList
-                .Skip(pageNo.GetPageOffset(pageSize))
+                .Skip(effectivePageNo.GetPageOffset(pageSize))
                 .Take(pageSize)
                 .ToList();
+
+            _logger.LogInformation(
+                "[Customer_Domain] GetProductsAsync => Loaded customer catalog products. ReturnedCount={ReturnedCount} TotalCount={TotalCount}",
+                paged.Count,
+                totalCount);
 
             return Result<GetCustomerProductsResponseModel>.Success(
                 new GetCustomerProductsResponseModel
@@ -142,7 +180,8 @@ public sealed class CustomerCatalogService : ICustomerCatalogService
                     AvailableCategories = categories.Select(c => new CustomerCategoryOptionModel
                     {
                         CategoryId = c.CategoryId,
-                        CategoryName = c.CategoryName
+                        CategoryName = c.CategoryName,
+                        ProductCount = categoryProductCounts.GetValueOrDefault(c.CategoryId)
                     }).ToList(),
                     AvailableColors = colors.Select(c => new CustomerColorOptionModel
                     {
@@ -156,7 +195,8 @@ public sealed class CustomerCatalogService : ICustomerCatalogService
                         SizeName = s.SizeName
                     }).ToList(),
                     TotalCount = totalCount,
-                    PageNo = pageNo,
+                    TotalCatalogCount = totalCatalogCount,
+                    PageNo = effectivePageNo,
                     PageSize = pageSize
                 },
                 "Products loaded.");

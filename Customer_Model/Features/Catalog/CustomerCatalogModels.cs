@@ -16,6 +16,8 @@ public sealed class GetCustomerProductsRequestModel
 
     public decimal? MaxPrice { get; set; }
 
+    public bool? InStockOnly { get; set; }
+
     public string? SortBy { get; set; }
 
     public int PageNo { get; set; } = DevCode.DefaultPageNo;
@@ -34,6 +36,8 @@ public sealed class GetCustomerProductsResponseModel
     public IReadOnlyList<CustomerSizeOptionModel> AvailableSizes { get; set; } = Array.Empty<CustomerSizeOptionModel>();
 
     public int TotalCount { get; set; }
+
+    public int TotalCatalogCount { get; set; }
 
     public int PageNo { get; set; }
 
@@ -159,4 +163,6 @@ public sealed class CustomerCategoryOptionModel
     public int CategoryId { get; set; }
 
     public string CategoryName { get; set; } = string.Empty;
+
+    public int ProductCount { get; set; }
 }
