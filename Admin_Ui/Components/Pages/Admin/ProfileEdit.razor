@@ -54,7 +54,7 @@
                                 <InputText id="profileFullNameInput"
                                            class="form-control everyday-input"
                                            @bind-Value="_profileForm.FullName"
-                                           placeholder="English letters only"
+                                           placeholder="Enter full name"
                                            disabled="@_isSavingProfile" />
                                 <ValidationMessage For="() => _profileForm.FullName" class="everyday-validation" />
                             </div>
@@ -80,7 +80,7 @@
                             </div>
 
                             <div class="col-12 col-md-6">
-                                <label class="form-label everyday-label" for="profilePhoneInput">Phone (Optional, digits only)</label>
+                                <label class="form-label everyday-label" for="profilePhoneInput">Phone (Optional)</label>
                                 <InputText id="profilePhoneInput"
                                            class="form-control everyday-input"
                                            @bind-Value="_profileForm.Phone"

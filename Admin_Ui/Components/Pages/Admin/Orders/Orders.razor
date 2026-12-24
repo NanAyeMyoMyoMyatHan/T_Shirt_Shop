@@ -199,7 +199,7 @@
 @* Update Status Modal *@
 <AppModal IsOpen="_statusModalOrder is not null"
           Title="Update Order Status"
-          Subtitle="@(_statusModalOrder is null ? null : $"{_statusModalOrder.OrderNumber} â€” {_statusModalOrder.ShippingRecipientName}")"
+          Subtitle="@(_statusModalOrder is null ? null : $"{_statusModalOrder.OrderNumber} - {_statusModalOrder.ShippingRecipientName}")"
           Size="AppModalSize.Small"
           IsBusy="_isUpdatingStatus"
           OnClose="() => { if (!_isUpdatingStatus) _statusModalOrder = null; }">
@@ -218,7 +218,7 @@
                     }
                 </select>
                 <div class="small text-muted mt-2">
-                    Moving an order from Pending to Confirmed/Processing/Shipped/Delivered finalizes reserved stock deduction automatically.
+                    Updating this order from Pending will automatically deduct the items from stock.
                 </div>
             </div>
 
@@ -243,7 +243,7 @@
 @* Cancel Order Modal *@
 <AppModal IsOpen="_cancelModalOrder is not null"
           Title="Cancel Order"
-          Subtitle="@(_cancelModalOrder is null ? null : $"{_cancelModalOrder.OrderNumber} â€” {_cancelModalOrder.ShippingRecipientName}")"
+          Subtitle="@(_cancelModalOrder is null ? null : $"{_cancelModalOrder.OrderNumber} - {_cancelModalOrder.ShippingRecipientName}")"
           Size="AppModalSize.Small"
           IsBusy="_isCancellingOrder"
           OnClose="() => { if (!_isCancellingOrder) _cancelModalOrder = null; }">
@@ -254,7 +254,7 @@
                 <DataAnnotationsValidator />
 
                 <div class="alert everyday-alert-info small mb-3">
-                    Cancelling this order will release reserved stock (or restock deducted items) and record the reason to send to the customer.
+                    Cancelling this order will return the items to stock and notify the customer.
                 </div>
 
                 <div class="mb-3">

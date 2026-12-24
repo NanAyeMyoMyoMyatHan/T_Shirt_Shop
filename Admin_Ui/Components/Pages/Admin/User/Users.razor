@@ -180,7 +180,7 @@ else
                         <InputText id="userFullNameInput"
                                    class="form-control everyday-input"
                                    @bind-Value="_formModel.FullName"
-                                   placeholder="English letters only"
+                                   placeholder="Enter full name"
                                    disabled="@_isSavingUser" />
                         <ValidationMessage For="() => _formModel.FullName" class="everyday-validation" />
                     </div>
@@ -208,7 +208,7 @@ else
                     </div>
 
                     <div class="col-md-6">
-                        <label class="form-label everyday-label" for="userPhoneInput">Phone (Optional, digits only)</label>
+                        <label class="form-label everyday-label" for="userPhoneInput">Phone (Optional)</label>
                         <InputText id="userPhoneInput"
                                    class="form-control everyday-input"
                                    @bind-Value="_formModel.Phone"
