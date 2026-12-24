@@ -72,6 +72,21 @@ public sealed class CustomerOrdersController : ControllerBase
         return this.ToActionResult(result);
     }
 
+    [HttpPost("cancel")]
+    public async Task<IActionResult> CancelOrder(
+        [FromBody] CancelCustomerOrderRequestModel request,
+        CancellationToken cancellationToken)
+    {
+        var userId = User.GetAuthenticatedUserId();
+        if (userId <= 0)
+        {
+            return Unauthorized(Result<CancelCustomerOrderResponseModel>.UnauthorizedError("Please sign in to cancel an order."));
+        }
+
+        var result = await _orderService.CancelOrderAsync(userId, request, cancellationToken);
+        return this.ToActionResult(result);
+    }
+
     [HttpPost("upload-proof")]
     [RequestSizeLimit(MaxProofBytes)]
     public async Task<IActionResult> UploadPaymentProof(

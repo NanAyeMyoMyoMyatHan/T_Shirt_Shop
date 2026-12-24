@@ -1,6 +1,7 @@
 @page "/orders"
 @attribute [Authorize]
 @inject CustomerApiServices ApiServices
+@inject UiNotificationService Notifications
 
 <PageTitle>My Orders - TeeLove</PageTitle>
 
@@ -61,10 +62,18 @@ else
                         @(string.IsNullOrWhiteSpace(order.FirstProductName) ? $"{order.ItemCount} item(s)" : $"{order.FirstProductName} ({order.ItemCount} item(s))")
                     </div>
 
-                    <div class="d-flex align-items-center gap-3">
-                        <div class="fw-bold" style="color: var(--tl-brown-primary);">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <div class="fw-bold me-1" style="color: var(--tl-brown-primary);">
                             @order.TotalAmount.ToString("N0") MMK
                         </div>
+                        @if (CanCancelOrder(order.OrderStatus))
+                        {
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-danger rounded-pill px-3"
+                                    @onclick="() => OpenCancelModal(order)">
+                                Cancel Order
+                            </button>
+                        }
                         <a href="/orders/@order.OrderId" class="btn btn-sm tl-btn-primary">
                             Track Order
                         </a>
@@ -83,10 +92,73 @@ else
                         OnPageSizeChanged="HandlePageSizeChangedAsync" />
 }
 
+<AppModal IsOpen="_cancelTargetOrder is not null"
+          Title="Cancel Order"
+          Subtitle="@(_cancelTargetOrder is null ? null : $"Order {_cancelTargetOrder.OrderNumber}")"
+          Size="AppModalSize.Small"
+          IsBusy="_isCancelling"
+          OnClose="CloseCancelModal">
+    @if (_cancelTargetOrder is not null)
+    {
+        @if (string.Equals(_cancelTargetOrder.OrderStatus, "Processing", StringComparison.OrdinalIgnoreCase))
+        {
+            <div class="alert alert-warning small mb-3" role="alert">
+                Your order is already being prepared. Please confirm you want to cancel it before it ships.
+            </div>
+        }
+
+        <div class="mb-3">
+            <label class="form-label tl-label">Quick reasons</label>
+            <div class="d-flex flex-wrap gap-2">
+                @foreach (var preset in CancelReasonPresets)
+                {
+                    <button type="button"
+                            class="btn btn-sm @(_cancelReason == preset ? "tl-btn-primary" : "tl-btn-outline")"
+                            disabled="@_isCancelling"
+                            @onclick="() => SelectCancelReasonPreset(preset)">
+                        @preset
+                    </button>
+                }
+            </div>
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label tl-label" for="ordersCancelReasonInput">Reason for cancellation</label>
+            <textarea id="ordersCancelReasonInput"
+                      rows="3"
+                      class="form-control tl-input"
+                      placeholder="Tell us why you want to cancel this order..."
+                      disabled="@_isCancelling"
+                      @bind="_cancelReason"></textarea>
+            @if (!string.IsNullOrWhiteSpace(_cancelError))
+            {
+                <div class="tl-validation">@_cancelError</div>
+            }
+        </div>
+
+        <div class="d-flex justify-content-end gap-2">
+            <button type="button" class="btn tl-btn-outline" disabled="@_isCancelling" @onclick="CloseCancelModal">
+                Keep Order
+            </button>
+            <button type="button" class="btn btn-danger rounded-pill px-4" disabled="@_isCancelling" @onclick="ConfirmCancelOrderAsync">
+                @(_isCancelling ? "Cancelling..." : "Yes, Cancel Order")
+            </button>
+        </div>
+    }
+</AppModal>
+
 @code {
     private static readonly string[] StatusFilters =
     {
         "All", "Pending", "Confirmed", "Processing", "Shipped", "Delivered", "Cancelled"
+    };
+
+    private static readonly string[] CancelReasonPresets =
+    {
+        "Changed my mind",
+        "Ordered wrong size or color",
+        "Wrong delivery address",
+        "Want to change items"
     };
 
     private List<CustomerOrderSummaryModel> _orders = new();
@@ -95,6 +167,10 @@ else
     private int _pageSize = DevCode.DefaultPageSize;
     private int _totalCount;
     private bool _isLoading = true;
+    private CustomerOrderSummaryModel? _cancelTargetOrder;
+    private string _cancelReason = string.Empty;
+    private string? _cancelError;
+    private bool _isCancelling;
 
     protected override async Task OnInitializedAsync()
     {
@@ -138,5 +214,72 @@ else
         _pageSize = newSize;
         _pageNo = DevCode.DefaultPageNo;
         await LoadOrdersAsync();
+    }
+
+    private static bool CanCancelOrder(string? status) =>
+        string.Equals(status, "Pending", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(status, "Confirmed", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(status, "Processing", StringComparison.OrdinalIgnoreCase);
+
+    private void OpenCancelModal(CustomerOrderSummaryModel order)
+    {
+        _cancelTargetOrder = order;
+        _cancelReason = string.Empty;
+        _cancelError = null;
+    }
+
+    private void CloseCancelModal()
+    {
+        if (!_isCancelling)
+        {
+            _cancelTargetOrder = null;
+            _cancelError = null;
+        }
+    }
+
+    private void SelectCancelReasonPreset(string preset)
+    {
+        _cancelReason = preset;
+        _cancelError = null;
+    }
+
+    private async Task ConfirmCancelOrderAsync()
+    {
+        if (_cancelTargetOrder is null)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_cancelReason))
+        {
+            _cancelError = "Please tell us why you are cancelling this order.";
+            return;
+        }
+
+        _isCancelling = true;
+        _cancelError = null;
+        try
+        {
+            var result = await ApiServices.CancelOrderAsync(new CancelCustomerOrderRequestModel
+            {
+                OrderId = _cancelTargetOrder.OrderId,
+                CancelReason = _cancelReason.Trim()
+            });
+
+            if (!result.IsSuccess)
+            {
+                _cancelError = result.Message;
+                return;
+            }
+
+            Notifications.ShowSuccess(result.Message);
+            _cancelTargetOrder = null;
+            _cancelReason = string.Empty;
+            await LoadOrdersAsync();
+        }
+        finally
+        {
+            _isCancelling = false;
+        }
     }
 }

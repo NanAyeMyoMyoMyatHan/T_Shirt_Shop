@@ -23,6 +23,11 @@ public interface ICustomerOrderService
         int userId,
         int orderId,
         CancellationToken cancellationToken = default);
+
+    Task<Result<CancelCustomerOrderResponseModel>> CancelOrderAsync(
+        int userId,
+        CancelCustomerOrderRequestModel request,
+        CancellationToken cancellationToken = default);
 }
 
 public sealed partial class CustomerOrderService : ICustomerOrderService
@@ -33,6 +38,8 @@ public sealed partial class CustomerOrderService : ICustomerOrderService
     private const decimal MmkPerPointDiscount = 10m;
     private const decimal MmkPerEarnedPoint = 1000m;
     private const string LoyaltyEnabledSettingKey = "Loyalty:IsEnabled";
+    private const string CustomerOrderMovementType = "CustomerOrder";
+    private const string OrderCancellationRestockMovementType = "OrderCancellationRestock";
 
     private static readonly HashSet<string> SupportedPaymentMethods = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -50,11 +57,16 @@ public sealed partial class CustomerOrderService : ICustomerOrderService
     private static partial Regex Last3DigitsPattern();
 
     private readonly AppDbContext _database;
+    private readonly CustomerOrderValidationPolicy _validationPolicy;
     private readonly ILogger<CustomerOrderService> _logger;
 
-    public CustomerOrderService(AppDbContext database, ILogger<CustomerOrderService> logger)
+    public CustomerOrderService(
+        AppDbContext database,
+        CustomerOrderValidationPolicy validationPolicy,
+        ILogger<CustomerOrderService> logger)
     {
         _database = database;
+        _validationPolicy = validationPolicy;
         _logger = logger;
     }
 
@@ -558,6 +570,164 @@ public sealed partial class CustomerOrderService : ICustomerOrderService
         {
             _logger.LogError(exception, "[Customer_Domain] GetOrderDetailAsync => Failed loading order {OrderId}", orderId);
             return Result<GetCustomerOrderDetailResponseModel>.SystemError("Unable to load order details right now.");
+        }
+    }
+
+    public async Task<Result<CancelCustomerOrderResponseModel>> CancelOrderAsync(
+        int userId,
+        CancelCustomerOrderRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            if (userId <= 0)
+            {
+                return Result<CancelCustomerOrderResponseModel>.UnauthorizedError("Please sign in to cancel an order.");
+            }
+
+            var validation = _validationPolicy.ValidateCancelOrder(request);
+            if (!validation.IsSuccess)
+            {
+                return Result<CancelCustomerOrderResponseModel>.ValidationError(validation.Message);
+            }
+
+            await using var transaction = await _database.Database.BeginTransactionAsync(cancellationToken);
+
+            var order = await _database.TblOrders
+                .FirstOrDefaultAsync(o => o.OrderId == request.OrderId && o.UserId == userId, cancellationToken);
+
+            if (order is null)
+            {
+                return Result<CancelCustomerOrderResponseModel>.NotFoundError("Order was not found.");
+            }
+
+            var statusValidation = _validationPolicy.ValidateCancellableStatus(order.OrderStatus);
+            if (!statusValidation.IsSuccess)
+            {
+                return Result<CancelCustomerOrderResponseModel>.ValidationError(statusValidation.Message);
+            }
+
+            var cleanReason = request.CancelReason.Trim();
+            var nowUtc = DateTime.UtcNow;
+
+            var items = await _database.TblOrderItems
+                .AsNoTracking()
+                .Where(oi => oi.OrderId == order.OrderId)
+                .ToListAsync(cancellationToken);
+
+            var variantIds = items.Select(i => i.VariantId).Distinct().ToList();
+            var variants = await _database.TblProductVariants
+                .Where(v => variantIds.Contains(v.VariantId))
+                .ToDictionaryAsync(v => v.VariantId, cancellationToken);
+
+            var wasDeducted = await _database.TblStockMovements
+                .AsNoTracking()
+                .AnyAsync(
+                    sm => sm.OrderId == order.OrderId && sm.MovementType == CustomerOrderMovementType,
+                    cancellationToken);
+
+            var alreadyRestocked = await _database.TblStockMovements
+                .AsNoTracking()
+                .AnyAsync(
+                    sm => sm.OrderId == order.OrderId && sm.MovementType == OrderCancellationRestockMovementType,
+                    cancellationToken);
+
+            foreach (var item in items)
+            {
+                if (!variants.TryGetValue(item.VariantId, out var variant))
+                {
+                    continue;
+                }
+
+                if (wasDeducted && !alreadyRestocked)
+                {
+                    var previousQty = variant.StockQuantity;
+                    variant.StockQuantity = previousQty + item.Quantity;
+                    variant.UpdatedAt = nowUtc;
+
+                    _database.TblStockMovements.Add(new TblStockMovement
+                    {
+                        VariantId = variant.VariantId,
+                        ProductId = variant.ProductId,
+                        MovementType = OrderCancellationRestockMovementType,
+                        PreviousQuantity = previousQty,
+                        QuantityChanged = item.Quantity,
+                        NewQuantity = variant.StockQuantity,
+                        Reason = $"Customer cancelled order {order.OrderNumber}: {cleanReason}",
+                        OrderId = order.OrderId,
+                        PerformedBy = userId,
+                        CreatedAt = nowUtc
+                    });
+                }
+                else if (!wasDeducted)
+                {
+                    variant.ReservedQuantity = Math.Max(0, variant.ReservedQuantity - item.Quantity);
+                    variant.UpdatedAt = nowUtc;
+                }
+            }
+
+            order.OrderStatus = "Cancelled";
+            order.CancelReason = cleanReason;
+            order.CancelledAt = nowUtc;
+            order.CancelledBy = userId;
+            order.UpdatedAt = nowUtc;
+
+            var pendingPayment = await _database.TblPayments
+                .FirstOrDefaultAsync(
+                    p => p.OrderId == order.OrderId && (p.PaymentStatus == "Pending" || p.PaymentStatus == "Submitted"),
+                    cancellationToken);
+
+            if (pendingPayment is not null)
+            {
+                pendingPayment.PaymentStatus = "Failed";
+                pendingPayment.UpdatedAt = nowUtc;
+            }
+
+            var usedReward = await _database.TblCustomerClaimedRewards
+                .FirstOrDefaultAsync(
+                    r => r.UserId == userId && r.UsedOrderId == order.OrderId && r.IsUsed,
+                    cancellationToken);
+
+            if (usedReward is not null)
+            {
+                usedReward.IsUsed = false;
+                usedReward.UsedAt = null;
+                usedReward.UsedOrderId = null;
+            }
+
+            await _database.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+
+            _logger.LogInformation(
+                "[Customer_Domain] CancelOrderAsync => Customer cancelled order. OrderId={OrderId}, OrderNumber={OrderNumber}, UserId={UserId}",
+                order.OrderId,
+                order.OrderNumber,
+                userId);
+
+            return Result<CancelCustomerOrderResponseModel>.Success(
+                new CancelCustomerOrderResponseModel
+                {
+                    OrderId = order.OrderId,
+                    OrderNumber = order.OrderNumber,
+                    OrderStatus = order.OrderStatus,
+                    CancelReason = cleanReason,
+                    CancelledAt = nowUtc
+                },
+                $"Order {order.OrderNumber} has been cancelled.");
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Result<CancelCustomerOrderResponseModel>.ConflictValidationError(
+                "Order state changed while cancelling. Please refresh and try again.");
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(
+                exception,
+                "[Customer_Domain] CancelOrderAsync => Failed cancelling order. OrderId={OrderId}, UserId={UserId}",
+                request?.OrderId ?? 0,
+                userId);
+            return Result<CancelCustomerOrderResponseModel>.SystemError("Could not cancel your order right now. Please try again.");
         }
     }
 

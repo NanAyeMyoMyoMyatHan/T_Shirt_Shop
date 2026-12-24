@@ -18,6 +18,7 @@ public static class FeatureManager
         builder.Services.AddScoped<CustomerCatalogValidationPolicy>();
         builder.Services.AddScoped<ICustomerCatalogService, CustomerCatalogService>();
         builder.Services.AddScoped<ICustomerCartService, CustomerCartService>();
+        builder.Services.AddScoped<CustomerOrderValidationPolicy>();
         builder.Services.AddScoped<ICustomerOrderService, CustomerOrderService>();
         builder.Services.AddScoped<ICustomerProfileService, CustomerProfileService>();
         builder.Services.AddScoped<CustomerNotificationValidationPolicy>();

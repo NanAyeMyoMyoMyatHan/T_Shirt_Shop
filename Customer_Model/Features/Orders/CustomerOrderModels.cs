@@ -168,3 +168,23 @@ public sealed class CustomerPaymentInfoModel
 
     public DateTime? PaidAt { get; set; }
 }
+
+public sealed class CancelCustomerOrderRequestModel
+{
+    public int OrderId { get; set; }
+
+    public string CancelReason { get; set; } = string.Empty;
+}
+
+public sealed class CancelCustomerOrderResponseModel
+{
+    public int OrderId { get; set; }
+
+    public string OrderNumber { get; set; } = string.Empty;
+
+    public string OrderStatus { get; set; } = string.Empty;
+
+    public string CancelReason { get; set; } = string.Empty;
+
+    public DateTime CancelledAt { get; set; }
+}

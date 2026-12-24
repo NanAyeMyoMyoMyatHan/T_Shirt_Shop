@@ -246,6 +246,12 @@ public sealed class CustomerApiServices
         SendAsync<PlaceOrderRequestModel, PlaceOrderResponseModel>(
             HttpMethod.Post, "api/orders/place", request, requiresAuth: true, null, cancellationToken);
 
+    public Task<Result<CancelCustomerOrderResponseModel>> CancelOrderAsync(
+        CancelCustomerOrderRequestModel request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<CancelCustomerOrderRequestModel, CancelCustomerOrderResponseModel>(
+            HttpMethod.Post, "api/orders/cancel", request, requiresAuth: true, null, cancellationToken);
+
     public async Task<Result<UploadPaymentProofResponseModel>> UploadPaymentProofAsync(
         Stream fileStream,
         string fileName,
