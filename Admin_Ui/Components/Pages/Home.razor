@@ -10,8 +10,13 @@
 </div>
 
 @code {
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (!firstRender)
+        {
+            return;
+        }
+
         var state = await AuthStateProvider.GetAuthenticationStateAsync();
         var destination = state.User.Identity?.IsAuthenticated == true
             ? "/admin/dashboard"

@@ -74,7 +74,7 @@
         </EditForm>
 
         <div class="everyday-login-footer text-center mt-4">
-            <small>Authorized personnel only &middot; Dynamic RBAC secured</small>
+            <small>Authorized staff only</small>
         </div>
     </div>
 </div>
@@ -85,8 +85,13 @@
     private bool _isSubmitting;
     private string? _errorMessage;
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (!firstRender)
+        {
+            return;
+        }
+
         var authState = await AuthStateProvider.GetAuthenticationStateAsync();
         if (authState.User.Identity?.IsAuthenticated == true)
         {
