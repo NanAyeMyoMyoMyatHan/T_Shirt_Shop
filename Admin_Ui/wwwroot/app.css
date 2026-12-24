@@ -80,6 +80,8 @@ a:hover, .btn-link:hover {
     border: 1px solid var(--color-border);
     border-radius: 1rem;
     box-shadow: 0 6px 20px rgba(87, 58, 44, 0.05);
+    min-width: 0;
+    max-width: 100%;
 }
 
 .everyday-auth-shell {
@@ -637,4 +639,89 @@ h1:focus {
     object-fit: cover;
     border-radius: 0.45rem;
     background-color: var(--color-card);
+}
+
+/* Admin List Tables: Spacious Columns & Horizontal/Vertical Scroll */
+.page {
+    width: 100%;
+    max-width: 100%;
+}
+
+.page > .sidebar {
+    flex-shrink: 0;
+}
+
+.page > main {
+    flex: 1 1 0%;
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: hidden;
+}
+
+.page > main > article.content {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.table-responsive {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: auto;
+    max-height: 62vh;
+    padding-bottom: 0.25rem;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    scrollbar-color: #c7ae96 var(--color-main-background);
+}
+
+.table-responsive::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+}
+
+.table-responsive::-webkit-scrollbar-track {
+    background: var(--color-main-background);
+    border-radius: 999px;
+}
+
+.table-responsive::-webkit-scrollbar-thumb {
+    background-color: #c7ae96;
+    border-radius: 999px;
+    border: 2px solid var(--color-main-background);
+}
+
+.table-responsive::-webkit-scrollbar-thumb:hover {
+    background-color: var(--color-accent);
+}
+
+.table-responsive > .table {
+    width: max-content;
+    min-width: 100%;
+}
+
+.table-responsive > .table > thead > tr > th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background-color: var(--color-card);
+    box-shadow: inset 0 -1px 0 var(--color-border);
+    white-space: nowrap;
+    padding: 0.85rem 1.15rem;
+    font-size: 0.86rem;
+    color: var(--color-primary);
+}
+
+.table-responsive > .table > tbody > tr > td {
+    padding: 0.85rem 1.15rem;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+
+.table-responsive > .table > tbody > tr > td code,
+.table-responsive > .table .everyday-perm-chip,
+.table-responsive > .table .everyday-status-badge,
+.table-responsive > .table .badge {
+    white-space: nowrap;
 }
