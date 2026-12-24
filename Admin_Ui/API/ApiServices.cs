@@ -6,6 +6,7 @@ using Admin_Model.Features.Colors;
 using Admin_Model.Features.Feedback;
 using Admin_Model.Features.Inventory;
 using Admin_Model.Features.Loyalty;
+using Admin_Model.Features.Notifications;
 using Admin_Model.Features.Orders;
 using Admin_Model.Features.Permissions;
 using Admin_Model.Features.ProductImages;
@@ -849,6 +850,58 @@ public sealed class ApiServices
         return SendAsync<UpdateFeedbackStatusRequestModel, UpdateFeedbackStatusResponseModel>(
             HttpMethod.Put,
             "api/admin/feedback/status",
+            request,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    // Push Notifications
+    public Task<Result<GetNotificationCustomersResponseModel>> GetNotificationTargetCustomersAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return SendAsync<object, GetNotificationCustomersResponseModel>(
+            HttpMethod.Get,
+            "api/admin/notifications/customers",
+            body: null,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    public Task<Result<SendNotificationToUserResponseModel>> SendNotificationToUserAsync(
+        SendNotificationToUserRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        return SendAsync<SendNotificationToUserRequestModel, SendNotificationToUserResponseModel>(
+            HttpMethod.Post,
+            "api/admin/notifications/send-to-user",
+            request,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    public Task<Result<SendNotificationToDeviceResponseModel>> SendNotificationToDeviceAsync(
+        SendNotificationToDeviceRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        return SendAsync<SendNotificationToDeviceRequestModel, SendNotificationToDeviceResponseModel>(
+            HttpMethod.Post,
+            "api/admin/notifications/send-to-device",
+            request,
+            requiresAuth: true,
+            explicitSessionId: null,
+            cancellationToken);
+    }
+
+    public Task<Result<SendNotificationToTopicResponseModel>> SendNotificationToTopicAsync(
+        SendNotificationToTopicRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        return SendAsync<SendNotificationToTopicRequestModel, SendNotificationToTopicResponseModel>(
+            HttpMethod.Post,
+            "api/admin/notifications/send-to-topic",
             request,
             requiresAuth: true,
             explicitSessionId: null,

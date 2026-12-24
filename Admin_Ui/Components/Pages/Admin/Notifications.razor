@@ -1,0 +1,448 @@
+@page "/admin/notifications"
+@attribute [Authorize]
+@using System.ComponentModel.DataAnnotations
+@using System.Text.RegularExpressions
+@inject ApiServices ApiServices
+@inject UiNotificationService NotificationService
+
+<PageTitle>Push Notifications - TeeLove</PageTitle>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h1 class="h3 fw-semibold mb-1">Push Notifications</h1>
+        <p class="text-muted small mb-0">
+            Send real-time Firebase notifications to all subscribed customers or select a registered customer directly.
+        </p>
+    </div>
+
+    <div class="d-flex align-items-center gap-2">
+        <button type="button"
+                class="btn btn-sm everyday-btn-outline"
+                disabled="@_isLoadingCustomers"
+                @onclick="LoadTargetCustomersAsync">
+            @(_isLoadingCustomers ? "Refreshing..." : $"Refresh Customers ({_targetCustomers.Count})")
+        </button>
+        <button type="button"
+                class="btn btn-sm everyday-btn-outline"
+                @onclick="() => _showManualDeviceForm = !_showManualDeviceForm">
+            @(_showManualDeviceForm ? "Hide Manual Token" : "Manual Device Token")
+        </button>
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- Send to Customer (Auto-Saved Devices) -->
+    <div class="col-12 col-lg-6">
+        <div class="everyday-card p-4 h-100">
+            <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                <h2 class="h5 fw-semibold mb-0">Send to Customer</h2>
+                <span class="badge rounded-pill text-bg-light border">
+                    @_targetCustomers.Count registered
+                </span>
+            </div>
+            <p class="text-muted small mb-3">
+                Select any customer who has enabled browser push notifications—no need to copy device tokens.
+            </p>
+
+            @if (_isLoadingCustomers)
+            {
+                <div class="text-muted small py-3">Loading registered customers...</div>
+            }
+            else if (_targetCustomers.Count == 0)
+            {
+                <div class="alert alert-light border small mb-3">
+                    No customers have enabled push notifications yet. Ask a signed-in customer to click the Bell icon in the storefront and enable notifications.
+                </div>
+            }
+
+            <EditForm Model="_userForm" OnValidSubmit="SendToUserAsync" FormName="SendUserNotificationForm">
+                <DataAnnotationsValidator />
+
+                <div class="mb-3">
+                    <label class="form-label small fw-medium" for="targetCustomerSelect">Customer</label>
+                    <select id="targetCustomerSelect"
+                            class="form-select everyday-input"
+                            @bind="_userForm.UserId"
+                            disabled="@(_isSendingUser || _targetCustomers.Count == 0)">
+                        <option value="0">-- Select a customer --</option>
+                        @foreach (var customer in _targetCustomers)
+                        {
+                            <option value="@customer.UserId">
+                                @customer.FullName (@customer.Email) — @customer.DeviceCount @(customer.DeviceCount == 1 ? "device" : "devices")
+                            </option>
+                        }
+                    </select>
+                    <ValidationMessage For="() => _userForm.UserId" class="text-danger small mt-1" />
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label small fw-medium" for="userTitleInput">Title</label>
+                    <InputText id="userTitleInput"
+                               class="form-control everyday-input"
+                               @bind-Value="_userForm.Title"
+                               placeholder="Order Update"
+                               disabled="@_isSendingUser" />
+                    <ValidationMessage For="() => _userForm.Title" class="text-danger small mt-1" />
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label small fw-medium" for="userBodyInput">Message</label>
+                    <InputTextArea id="userBodyInput"
+                                   rows="3"
+                                   class="form-control everyday-input"
+                                   @bind-Value="_userForm.Body"
+                                   placeholder="Your TeeLove order is ready for delivery!"
+                                   disabled="@_isSendingUser" />
+                    <ValidationMessage For="() => _userForm.Body" class="text-danger small mt-1" />
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label small fw-medium" for="userRouteInput">Target Route (Optional)</label>
+                    <InputText id="userRouteInput"
+                               class="form-control everyday-input"
+                               @bind-Value="_userForm.Route"
+                               placeholder="/orders"
+                               disabled="@_isSendingUser" />
+                </div>
+
+                <button type="submit"
+                        class="btn everyday-btn-accent px-4"
+                        disabled="@(_isSendingUser || _targetCustomers.Count == 0)">
+                    @(_isSendingUser ? "Sending..." : "Send to Customer")
+                </button>
+            </EditForm>
+        </div>
+    </div>
+
+    <!-- Send to Topic (Broadcast) -->
+    <div class="col-12 col-lg-6">
+        <div class="everyday-card p-4 h-100">
+            <h2 class="h5 fw-semibold mb-1">Broadcast to All Customers (Topic)</h2>
+            <p class="text-muted small mb-3">
+                Send a push notification to every customer subscribed to a topic (default: <code>all_customers</code>).
+            </p>
+
+            <EditForm Model="_topicForm" OnValidSubmit="SendToTopicAsync" FormName="SendTopicNotificationForm">
+                <DataAnnotationsValidator />
+
+                <div class="mb-3">
+                    <label class="form-label small fw-medium" for="topicNameInput">Topic</label>
+                    <InputText id="topicNameInput"
+                               class="form-control everyday-input"
+                               @bind-Value="_topicForm.Topic"
+                               @oninput="OnTopicInput"
+                               placeholder="all_customers"
+                               disabled="@_isSendingTopic" />
+                    <ValidationMessage For="() => _topicForm.Topic" class="text-danger small mt-1" />
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label small fw-medium" for="topicTitleInput">Title</label>
+                    <InputText id="topicTitleInput"
+                               class="form-control everyday-input"
+                               @bind-Value="_topicForm.Title"
+                               placeholder="New TeeLove Drops!"
+                               disabled="@_isSendingTopic" />
+                    <ValidationMessage For="() => _topicForm.Title" class="text-danger small mt-1" />
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label small fw-medium" for="topicBodyInput">Message</label>
+                    <InputTextArea id="topicBodyInput"
+                                   rows="3"
+                                   class="form-control everyday-input"
+                                   @bind-Value="_topicForm.Body"
+                                   placeholder="Check out our fresh cotton T-shirts in the shop."
+                                   disabled="@_isSendingTopic" />
+                    <ValidationMessage For="() => _topicForm.Body" class="text-danger small mt-1" />
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label small fw-medium" for="topicRouteInput">Target Route (Optional)</label>
+                    <InputText id="topicRouteInput"
+                               class="form-control everyday-input"
+                               @bind-Value="_topicForm.Route"
+                               placeholder="/shop"
+                               disabled="@_isSendingTopic" />
+                </div>
+
+                <button type="submit" class="btn everyday-btn-accent px-4" disabled="@_isSendingTopic">
+                    @(_isSendingTopic ? "Sending..." : "Send to Topic")
+                </button>
+            </EditForm>
+        </div>
+    </div>
+
+    @if (_showManualDeviceForm)
+    {
+        <!-- Manual Device Token (Optional Testing Tool) -->
+        <div class="col-12">
+            <div class="everyday-card p-4">
+                <h2 class="h5 fw-semibold mb-1">Send to Specific Device Token (Manual)</h2>
+                <p class="text-muted small mb-3">
+                    For direct testing with a raw FCM registration token.
+                </p>
+
+                <EditForm Model="_deviceForm" OnValidSubmit="SendToDeviceAsync" FormName="SendDeviceNotificationForm">
+                    <DataAnnotationsValidator />
+
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <label class="form-label small fw-medium" for="deviceTokenInput">Device Token</label>
+                            <InputTextArea id="deviceTokenInput"
+                                           rows="2"
+                                           class="form-control everyday-input"
+                                           @bind-Value="_deviceForm.DeviceToken"
+                                           @oninput="OnDeviceTokenInput"
+                                           placeholder="Paste FCM registration token"
+                                           disabled="@_isSendingDevice" />
+                            <ValidationMessage For="() => _deviceForm.DeviceToken" class="text-danger small mt-1" />
+                        </div>
+
+                        <div class="col-12 col-md-4">
+                            <label class="form-label small fw-medium" for="deviceTitleInput">Title</label>
+                            <InputText id="deviceTitleInput"
+                                       class="form-control everyday-input"
+                                       @bind-Value="_deviceForm.Title"
+                                       placeholder="Order Confirmed"
+                                       disabled="@_isSendingDevice" />
+                            <ValidationMessage For="() => _deviceForm.Title" class="text-danger small mt-1" />
+                        </div>
+
+                        <div class="col-12 col-md-5">
+                            <label class="form-label small fw-medium" for="deviceBodyInput">Message</label>
+                            <InputText id="deviceBodyInput"
+                                       class="form-control everyday-input"
+                                       @bind-Value="_deviceForm.Body"
+                                       placeholder="Your TeeLove order is being prepared."
+                                       disabled="@_isSendingDevice" />
+                            <ValidationMessage For="() => _deviceForm.Body" class="text-danger small mt-1" />
+                        </div>
+
+                        <div class="col-12 col-md-3">
+                            <label class="form-label small fw-medium" for="deviceRouteInput">Target Route (Optional)</label>
+                            <InputText id="deviceRouteInput"
+                                       class="form-control everyday-input"
+                                       @bind-Value="_deviceForm.Route"
+                                       placeholder="/orders"
+                                       disabled="@_isSendingDevice" />
+                        </div>
+
+                        <div class="col-12">
+                            <button type="submit" class="btn everyday-btn-accent px-4" disabled="@_isSendingDevice">
+                                @(_isSendingDevice ? "Sending..." : "Send to Device")
+                            </button>
+                        </div>
+                    </div>
+                </EditForm>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private static readonly Regex DisallowedTopicChars = new(@"[^A-Za-z0-9\-_.~%]", RegexOptions.Compiled);
+    private static readonly Regex DisallowedTokenChars = new(@"[^\x21-\x7E]", RegexOptions.Compiled);
+
+    private readonly UserNotificationFormModel _userForm = new();
+    private readonly TopicNotificationFormModel _topicForm = new();
+    private readonly DeviceNotificationFormModel _deviceForm = new();
+
+    private List<NotificationTargetCustomerModel> _targetCustomers = new();
+    private bool _isLoadingCustomers = true;
+    private bool _isSendingUser;
+    private bool _isSendingTopic;
+    private bool _isSendingDevice;
+    private bool _showManualDeviceForm;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadTargetCustomersAsync();
+    }
+
+    private async Task LoadTargetCustomersAsync()
+    {
+        _isLoadingCustomers = true;
+        try
+        {
+            var result = await ApiServices.GetNotificationTargetCustomersAsync();
+            if (result.IsSuccess && result.Data is not null)
+            {
+                _targetCustomers = result.Data.Customers.ToList();
+                if (_userForm.UserId == 0 && _targetCustomers.Count > 0)
+                {
+                    _userForm.UserId = _targetCustomers[0].UserId;
+                }
+            }
+            else if (!string.IsNullOrWhiteSpace(result.Message))
+            {
+                NotificationService.ShowError(result.Message);
+            }
+        }
+        finally
+        {
+            _isLoadingCustomers = false;
+        }
+    }
+
+    private void OnTopicInput(ChangeEventArgs args)
+    {
+        _topicForm.Topic = DisallowedTopicChars.Replace(args.Value?.ToString() ?? string.Empty, string.Empty);
+    }
+
+    private void OnDeviceTokenInput(ChangeEventArgs args)
+    {
+        _deviceForm.DeviceToken = DisallowedTokenChars.Replace(args.Value?.ToString() ?? string.Empty, string.Empty);
+    }
+
+    private async Task SendToUserAsync()
+    {
+        _isSendingUser = true;
+        try
+        {
+            var data = BuildOptionalRouteData(_userForm.Route);
+            var result = await ApiServices.SendNotificationToUserAsync(new SendNotificationToUserRequestModel
+            {
+                UserId = _userForm.UserId,
+                Title = _userForm.Title.Trim(),
+                Body = _userForm.Body.Trim(),
+                Data = data
+            });
+
+            if (result.IsSuccess && result.Data is not null)
+            {
+                NotificationService.ShowSuccess(result.Message);
+                _userForm.Title = string.Empty;
+                _userForm.Body = string.Empty;
+            }
+            else
+            {
+                NotificationService.ShowError(result.Message);
+            }
+        }
+        finally
+        {
+            _isSendingUser = false;
+        }
+    }
+
+    private async Task SendToTopicAsync()
+    {
+        _isSendingTopic = true;
+        try
+        {
+            var data = BuildOptionalRouteData(_topicForm.Route);
+            var result = await ApiServices.SendNotificationToTopicAsync(new SendNotificationToTopicRequestModel
+            {
+                Topic = _topicForm.Topic.Trim(),
+                Title = _topicForm.Title.Trim(),
+                Body = _topicForm.Body.Trim(),
+                Data = data
+            });
+
+            if (result.IsSuccess && result.Data is not null)
+            {
+                NotificationService.ShowSuccess($"Sent notification to topic '{result.Data.Topic}'.");
+                _topicForm.Title = string.Empty;
+                _topicForm.Body = string.Empty;
+            }
+            else
+            {
+                NotificationService.ShowError(result.Message);
+            }
+        }
+        finally
+        {
+            _isSendingTopic = false;
+        }
+    }
+
+    private async Task SendToDeviceAsync()
+    {
+        _isSendingDevice = true;
+        try
+        {
+            var data = BuildOptionalRouteData(_deviceForm.Route);
+            var result = await ApiServices.SendNotificationToDeviceAsync(new SendNotificationToDeviceRequestModel
+            {
+                DeviceToken = _deviceForm.DeviceToken.Trim(),
+                Title = _deviceForm.Title.Trim(),
+                Body = _deviceForm.Body.Trim(),
+                Data = data
+            });
+
+            if (result.IsSuccess)
+            {
+                NotificationService.ShowSuccess("Sent notification to target device.");
+                _deviceForm.Title = string.Empty;
+                _deviceForm.Body = string.Empty;
+            }
+            else
+            {
+                NotificationService.ShowError(result.Message);
+            }
+        }
+        finally
+        {
+            _isSendingDevice = false;
+        }
+    }
+
+    private static Dictionary<string, string>? BuildOptionalRouteData(string? route)
+    {
+        var trimmed = route?.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed))
+        {
+            return null;
+        }
+
+        return new Dictionary<string, string>
+        {
+            ["route"] = trimmed.StartsWith('/') ? trimmed : "/" + trimmed
+        };
+    }
+
+    private sealed class UserNotificationFormModel
+    {
+        [Range(1, int.MaxValue, ErrorMessage = "Please select a customer.")]
+        public int UserId { get; set; }
+
+        [Required(ErrorMessage = "Title is required.")]
+        public string Title { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Message is required.")]
+        public string Body { get; set; } = string.Empty;
+
+        public string? Route { get; set; } = "/orders";
+    }
+
+    private sealed class TopicNotificationFormModel
+    {
+        [Required(ErrorMessage = "Topic is required.")]
+        [RegularExpression(@"^[A-Za-z0-9\-_.~%]+$", ErrorMessage = "Use English letters, numbers, or - _ . ~ % without spaces.")]
+        public string Topic { get; set; } = "all_customers";
+
+        [Required(ErrorMessage = "Title is required.")]
+        public string Title { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Message is required.")]
+        public string Body { get; set; } = string.Empty;
+
+        public string? Route { get; set; } = "/shop";
+    }
+
+    private sealed class DeviceNotificationFormModel
+    {
+        [Required(ErrorMessage = "Device token is required.")]
+        [RegularExpression(@"^[\x21-\x7E]+$", ErrorMessage = "Device token cannot contain spaces or invalid characters.")]
+        public string DeviceToken { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Title is required.")]
+        public string Title { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Message is required.")]
+        public string Body { get; set; } = string.Empty;
+
+        public string? Route { get; set; } = "/orders";
+    }
+}
