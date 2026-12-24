@@ -54,7 +54,7 @@
                 <div class="tl-alert-danger mb-3" role="alert">@_errorMessage</div>
             }
 
-            <EditForm Model="_formModel" OnValidSubmit="HandleSubmitAsync" FormName="CustomerContactForm">
+            <EditForm Model="_formModel" OnValidSubmit="OpenSendConfirm" FormName="CustomerContactForm">
                 <DataAnnotationsValidator />
 
                 <div class="row g-3 mb-3">
@@ -64,7 +64,7 @@
                                    class="form-control tl-input"
                                    @bind-Value="_formModel.FullName"
                                    @oninput="OnNameInput"
-                                   placeholder="Your name (English)" />
+                                   placeholder="Enter your full name" />
                         <ValidationMessage For="() => _formModel.FullName" class="tl-validation" />
                     </div>
 
@@ -107,6 +107,16 @@
     </div>
 </div>
 
+<AppConfirmModal IsOpen="_isSendConfirmOpen"
+                 Title="Confirm Send Message"
+                 Message="Are you sure you want to send this message?"
+                 ConfirmText="Yes, Send"
+                 BusyText="Sending..."
+                 CancelText="Cancel"
+                 IsBusy="_isSubmitting"
+                 OnConfirm="ConfirmSubmitAsync"
+                 OnCancel="CloseSendConfirm" />
+
 @code {
     private static readonly Regex DisallowedNameChars = new(@"[^A-Za-z\s.'-]", RegexOptions.Compiled);
     private static readonly Regex DisallowedEmailChars = new(@"[^A-Za-z0-9._@-]", RegexOptions.Compiled);
@@ -114,6 +124,7 @@
     private ContactFormModel _formModel = new();
     private bool _submitted;
     private bool _isSubmitting;
+    private bool _isSendConfirmOpen;
     private string? _errorMessage;
     private string _lastSenderName = string.Empty;
 
@@ -123,7 +134,21 @@
     private void OnEmailInput(ChangeEventArgs args) =>
         _formModel.Email = DisallowedEmailChars.Replace(args.Value?.ToString() ?? string.Empty, string.Empty);
 
-    private async Task HandleSubmitAsync()
+    private void OpenSendConfirm()
+    {
+        _errorMessage = null;
+        _isSendConfirmOpen = true;
+    }
+
+    private void CloseSendConfirm()
+    {
+        if (!_isSubmitting)
+        {
+            _isSendConfirmOpen = false;
+        }
+    }
+
+    private async Task ConfirmSubmitAsync()
     {
         _errorMessage = null;
         _submitted = false;
@@ -153,6 +178,7 @@
         finally
         {
             _isSubmitting = false;
+            _isSendConfirmOpen = false;
         }
     }
 
