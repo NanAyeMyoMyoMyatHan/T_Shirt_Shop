@@ -5,54 +5,33 @@
 @implements IAsyncDisposable
 
 <AppModal IsOpen="_isModalOpen"
-          Title="Push Notifications"
-          Subtitle="Receive instant updates for orders and new TeeLove drops."
+          Title="Notifications"
+          Subtitle="Get instant updates for your orders and new TeeLove drops."
           Size="AppModalSize.Small"
           IsBusy="_isWorking"
           OnClose="CloseModal">
     @if (!_isSupported)
     {
         <div class="tl-alert-danger mb-3">
-            This browser does not support web push notifications.
+            This browser does not support notifications.
         </div>
     }
     else if (string.Equals(_permission, "denied", StringComparison.OrdinalIgnoreCase))
     {
         <div class="tl-alert-danger mb-3">
-            Notifications are currently blocked for this site. Please allow notifications in your browser settings and reload.
+            Notifications are blocked in your browser. Please allow them in your browser settings and refresh the page.
         </div>
     }
     else if (IsEnabled)
     {
         <div class="tl-alert-success mb-3">
-            Push notifications are active for this browser
-            @if (_isSubscribedToTopic)
-            {
-                <span> (Topic: <strong>@DefaultCustomerTopic</strong>)</span>
-            }
-            .
-        </div>
-
-        <div class="mb-3">
-            <label class="form-label tl-label" for="customerFcmTokenBox">This Browser Device Token</label>
-            <div class="d-flex gap-2">
-                <input id="customerFcmTokenBox"
-                       type="text"
-                       class="form-control form-control-sm tl-input"
-                       value="@_deviceToken"
-                       readonly />
-                <button type="button"
-                        class="btn btn-sm tl-btn-outline text-nowrap"
-                        @onclick="CopyTokenAsync">
-                    Copy
-                </button>
-            </div>
+            Notifications are turned on for this browser.
         </div>
     }
     else
     {
         <p class="small mb-3" style="color: var(--tl-text-secondary);">
-            Turn on browser notifications to stay updated on your orders and latest TeeLove drops.
+            Turn on notifications to stay updated on your orders and latest TeeLove drops.
         </p>
 
         @if (!string.IsNullOrWhiteSpace(_statusError))
@@ -64,7 +43,7 @@
                 class="btn tl-btn-primary w-100 mb-3"
                 disabled="@_isWorking"
                 @onclick="EnableNotificationsAsync">
-            @(_isWorking ? "Enabling..." : "Enable Push Notifications")
+            @(_isWorking ? "Turning on..." : "Turn On Notifications")
         </button>
     }
 
@@ -264,24 +243,6 @@
         if (!_isSubscribedToTopic && showErrorToast && !string.IsNullOrWhiteSpace(subscribeResult.Message))
         {
             Notifications.ShowWarning(subscribeResult.Message);
-        }
-    }
-
-    private async Task CopyTokenAsync()
-    {
-        if (string.IsNullOrWhiteSpace(_deviceToken))
-        {
-            return;
-        }
-
-        var copied = await JS.InvokeAsync<bool>("teeloveFirebase.copyText", _deviceToken);
-        if (copied)
-        {
-            Notifications.ShowSuccess("Device token copied.");
-        }
-        else
-        {
-            Notifications.ShowWarning("Could not copy automatically. Please copy from the box.");
         }
     }
 
