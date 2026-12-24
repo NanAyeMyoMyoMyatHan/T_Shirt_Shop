@@ -6,6 +6,7 @@ using Admin_Domain.Features.Admin.Dashboard;
 using Admin_Domain.Features.Admin.Feedback;
 using Admin_Domain.Features.Admin.Inventory;
 using Admin_Domain.Features.Admin.Loyalty;
+using Admin_Domain.Features.Admin.Notification;
 using Admin_Domain.Features.Admin.Order;
 using Admin_Domain.Features.Admin.Permissions;
 using Admin_Domain.Features.Admin.Product;
@@ -45,6 +46,8 @@ public static class FeatureManager
 
         builder.Services.AddScoped<ILoyaltyPointService, LoyaltyPointService>();
         builder.Services.AddScoped<IFeedbackService, FeedbackService>();
+        builder.Services.AddScoped<IFirebaseNotificationService, FirebaseNotificationService>();
+        builder.Services.AddScoped<NotificationValidationPolicy>();
 
         builder.Services.AddScoped<IOrderStockService, OrderStockService>();
         builder.Services.AddScoped<IOrderService, OrderService>();

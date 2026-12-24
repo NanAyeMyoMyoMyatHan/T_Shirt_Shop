@@ -2,8 +2,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using T_Shirt_Shop_Database.AppDbContextModels;
 using Admin_Domain.Features.Admin.Loyalty;
+using Admin_Domain.Features.Admin.Notification;
 using Admin_Domain.Features.Admin.User;
 using Admin_Model.Features.Loyalty;
+using Admin_Model.Features.Notifications;
 using Admin_Model.Features.Orders;
 using T_Shirt_Shop_Shared;
 
@@ -27,6 +29,7 @@ public sealed class OrderService : IOrderService
     private readonly OrderValidationPolicy _validationPolicy;
     private readonly IOrderStockService _orderStockService;
     private readonly ILoyaltyPointService _loyaltyPointService;
+    private readonly IFirebaseNotificationService _notificationService;
     private readonly ILogger<OrderService> _logger;
 
     public OrderService(
@@ -34,12 +37,14 @@ public sealed class OrderService : IOrderService
         OrderValidationPolicy validationPolicy,
         IOrderStockService orderStockService,
         ILoyaltyPointService loyaltyPointService,
+        IFirebaseNotificationService notificationService,
         ILogger<OrderService> logger)
     {
         _database = database;
         _validationPolicy = validationPolicy;
         _orderStockService = orderStockService;
         _loyaltyPointService = loyaltyPointService;
+        _notificationService = notificationService;
         _logger = logger;
     }
 
@@ -457,6 +462,8 @@ public sealed class OrderService : IOrderService
                 await AwardLoyaltyPointsForDeliveredOrderAsync(order, cancellationToken);
             }
 
+            await NotifyCustomerOrderStatusChangedAsync(order, targetStatus, cancellationToken);
+
             _logger.LogInformation(
                 "[Admin_Domain] UpdateStatusAsync => Order status updated. OrderId={OrderId}, From={From}, To={To}",
                 order.OrderId,
@@ -618,6 +625,8 @@ public sealed class OrderService : IOrderService
             var customerNotice =
                 $"Dear {order.ShippingRecipientName}, your EVERYDAY order {order.OrderNumber} has been cancelled. Reason: {cleanReason}. Please contact us if you need assistance.";
 
+            await NotifyCustomerOrderCancelledAsync(order, cleanReason, cancellationToken);
+
             _logger.LogInformation(
                 "[Admin_Domain] CancelOrderAsync => Order cancelled. OrderId={OrderId}, OrderNumber={OrderNumber}",
                 order.OrderId,
@@ -639,6 +648,105 @@ public sealed class OrderService : IOrderService
         {
             _logger.LogError(exception, "[Admin_Domain] CancelOrderAsync => Failed cancelling order. OrderId={OrderId}", request?.OrderId ?? 0);
             return Result<CancelOrderResponseModel>.SystemError("Could not cancel order.");
+        }
+    }
+
+    private async Task NotifyCustomerOrderStatusChangedAsync(
+        TblOrder order,
+        string newStatus,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var (title, body) = newStatus switch
+            {
+                OrderStatuses.Confirmed => (
+                    "Order Confirmed",
+                    $"Your TeeLove order {order.OrderNumber} has been confirmed and is being prepared."),
+                OrderStatuses.Processing => (
+                    "Order Processing",
+                    $"We are packing your TeeLove order {order.OrderNumber}."),
+                OrderStatuses.Shipped => (
+                    "Order Shipped",
+                    $"Great news! Your TeeLove order {order.OrderNumber} is on its way."),
+                OrderStatuses.Delivered => (
+                    "Order Delivered",
+                    $"Your TeeLove order {order.OrderNumber} has been delivered. Enjoy your new tees!"),
+                _ => (
+                    "Order Update",
+                    $"Your TeeLove order {order.OrderNumber} status is now {newStatus}.")
+            };
+
+            var notifyResult = await _notificationService.SendToUserAsync(
+                new SendNotificationToUserRequestModel
+                {
+                    UserId = order.UserId,
+                    Title = title,
+                    Body = body,
+                    Data = new Dictionary<string, string>
+                    {
+                        ["route"] = $"/orders/{order.OrderId}",
+                        ["orderId"] = order.OrderId.ToString(),
+                        ["orderNumber"] = order.OrderNumber,
+                        ["status"] = newStatus
+                    }
+                },
+                cancellationToken);
+
+            if (!notifyResult.IsSuccess)
+            {
+                _logger.LogInformation(
+                    "[Admin_Domain] NotifyCustomerOrderStatusChangedAsync => Push notification skipped or not delivered. OrderId={OrderId}, Message={Message}",
+                    order.OrderId,
+                    notifyResult.Message);
+            }
+        }
+        catch (Exception exception)
+        {
+            _logger.LogWarning(
+                exception,
+                "[Admin_Domain] NotifyCustomerOrderStatusChangedAsync => Non-fatal push notification failure. OrderId={OrderId}",
+                order.OrderId);
+        }
+    }
+
+    private async Task NotifyCustomerOrderCancelledAsync(
+        TblOrder order,
+        string reason,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var notifyResult = await _notificationService.SendToUserAsync(
+                new SendNotificationToUserRequestModel
+                {
+                    UserId = order.UserId,
+                    Title = "Order Cancelled",
+                    Body = $"Your TeeLove order {order.OrderNumber} has been cancelled. Reason: {reason}",
+                    Data = new Dictionary<string, string>
+                    {
+                        ["route"] = $"/orders/{order.OrderId}",
+                        ["orderId"] = order.OrderId.ToString(),
+                        ["orderNumber"] = order.OrderNumber,
+                        ["status"] = OrderStatuses.Cancelled
+                    }
+                },
+                cancellationToken);
+
+            if (!notifyResult.IsSuccess)
+            {
+                _logger.LogInformation(
+                    "[Admin_Domain] NotifyCustomerOrderCancelledAsync => Push notification skipped or not delivered. OrderId={OrderId}, Message={Message}",
+                    order.OrderId,
+                    notifyResult.Message);
+            }
+        }
+        catch (Exception exception)
+        {
+            _logger.LogWarning(
+                exception,
+                "[Admin_Domain] NotifyCustomerOrderCancelledAsync => Non-fatal push notification failure. OrderId={OrderId}",
+                order.OrderId);
         }
     }
 
