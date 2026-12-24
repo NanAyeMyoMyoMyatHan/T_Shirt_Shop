@@ -69,4 +69,16 @@ public sealed class CustomerCatalogTests
         var visible = 5.GetVisiblePageNumbers(totalCount: 200, pageSize: 20);
         Assert.Equal(new[] { 3, 4, 5, 6, 7 }, visible);
     }
+
+    [Fact]
+    public void IsWithinNewArrivalWindow_ReturnsTrueOnlyForProductsAddedWithin3Days()
+    {
+        var now = new DateTime(2026, 12, 24, 12, 0, 0, DateTimeKind.Utc);
+
+        Assert.Equal(3, CustomerCatalogService.NewArrivalWindowDays);
+        Assert.True(CustomerCatalogService.IsWithinNewArrivalWindow(now.AddHours(-12), now));
+        Assert.True(CustomerCatalogService.IsWithinNewArrivalWindow(now.AddDays(-3), now));
+        Assert.False(CustomerCatalogService.IsWithinNewArrivalWindow(now.AddDays(-3).AddSeconds(-1), now));
+        Assert.False(CustomerCatalogService.IsWithinNewArrivalWindow(now.AddDays(-7), now));
+    }
 }

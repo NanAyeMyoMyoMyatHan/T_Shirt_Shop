@@ -27,6 +27,16 @@ public sealed class CustomerProductsController : ControllerBase
     }
 
     [AllowAnonymous]
+    [HttpGet("best-sellers")]
+    public async Task<IActionResult> GetBestSellingProducts(
+        [FromQuery] GetBestSellingProductsRequestModel request,
+        CancellationToken cancellationToken)
+    {
+        var result = await _catalogService.GetBestSellingProductsAsync(request, cancellationToken);
+        return this.ToActionResult(result);
+    }
+
+    [AllowAnonymous]
     [HttpGet("{productId:int}")]
     public async Task<IActionResult> GetProductDetail(
         [FromRoute] int productId,

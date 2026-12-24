@@ -196,6 +196,15 @@ public sealed class CustomerApiServices
         SendAsync<object, GetCustomerProductDetailResponseModel>(
             HttpMethod.Get, $"api/products/{productId}", null, requiresAuth: false, null, cancellationToken);
 
+    public Task<Result<GetBestSellingProductsResponseModel>> GetBestSellingProductsAsync(
+        GetBestSellingProductsRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        var topCount = Math.Clamp(request?.TopCount ?? 4, 1, 20);
+        return SendAsync<object, GetBestSellingProductsResponseModel>(
+            HttpMethod.Get, $"api/products/best-sellers?topCount={topCount}", null, requiresAuth: false, null, cancellationToken);
+    }
+
     // Cart
     public Task<Result<GetCartResponseModel>> GetCartAsync(CancellationToken cancellationToken = default) =>
         SendAsync<object, GetCartResponseModel>(

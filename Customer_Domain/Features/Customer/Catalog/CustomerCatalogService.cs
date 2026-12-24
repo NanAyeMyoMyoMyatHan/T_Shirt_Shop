@@ -15,10 +15,16 @@ public interface ICustomerCatalogService
     Task<Result<GetCustomerProductDetailResponseModel>> GetProductDetailAsync(
         int productId,
         CancellationToken cancellationToken = default);
+
+    Task<Result<GetBestSellingProductsResponseModel>> GetBestSellingProductsAsync(
+        GetBestSellingProductsRequestModel request,
+        CancellationToken cancellationToken = default);
 }
 
 public sealed class CustomerCatalogService : ICustomerCatalogService
 {
+    public const int NewArrivalWindowDays = 3;
+
     private readonly AppDbContext _database;
     private readonly CustomerCatalogValidationPolicy _validationPolicy;
     private readonly ILogger<CustomerCatalogService> _logger;
@@ -356,6 +362,113 @@ public sealed class CustomerCatalogService : ICustomerCatalogService
         }
     }
 
+    public async Task<Result<GetBestSellingProductsResponseModel>> GetBestSellingProductsAsync(
+        GetBestSellingProductsRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var topCount = Math.Clamp(request?.TopCount ?? 4, 1, 20);
+
+            _logger.LogInformation(
+                "[Customer_Domain] GetBestSellingProductsAsync => Loading top best-selling products. TopCount={TopCount}",
+                topCount);
+
+            var ranked = await _database.Database
+                .SqlQuery<BestSellingProductRankRecord>($"EXEC dbo.sp_GetTopBestSellingProducts @TopCount = {topCount}")
+                .ToListAsync(cancellationToken);
+
+            if (ranked.Count == 0)
+            {
+                return Result<GetBestSellingProductsResponseModel>.Success(
+                    new GetBestSellingProductsResponseModel(),
+                    "No sales records found yet.");
+            }
+
+            var productIds = ranked.Select(r => r.ProductId).ToList();
+            var soldLookup = ranked.ToDictionary(r => r.ProductId, r => r.TotalSoldQuantity);
+
+            var products = await _database.TblProducts
+                .AsNoTracking()
+                .Where(p => productIds.Contains(p.ProductId) && p.IsActive && !p.IsDeleted && !p.IsArchived)
+                .ToListAsync(cancellationToken);
+
+            var variants = await _database.TblProductVariants
+                .AsNoTracking()
+                .Where(v => !v.IsDeleted && productIds.Contains(v.ProductId))
+                .ToListAsync(cancellationToken);
+
+            var images = await _database.TblProductImages
+                .AsNoTracking()
+                .Where(i => !i.IsDeleted && productIds.Contains(i.ProductId))
+                .OrderByDescending(i => i.IsPrimary)
+                .ThenBy(i => i.DisplayOrder)
+                .ToListAsync(cancellationToken);
+
+            var categories = await _database.TblCategories
+                .AsNoTracking()
+                .Where(c => c.IsActive && !c.IsDeleted)
+                .ToListAsync(cancellationToken);
+
+            var colors = await _database.TblColors
+                .AsNoTracking()
+                .Where(c => !c.IsDeleted)
+                .ToListAsync(cancellationToken);
+
+            var sizes = await _database.TblSizes
+                .AsNoTracking()
+                .Where(s => !s.IsDeleted)
+                .ToListAsync(cancellationToken);
+
+            var productById = products.ToDictionary(p => p.ProductId);
+            var orderedProducts = productIds
+                .Where(productById.ContainsKey)
+                .Select(id => productById[id])
+                .ToList();
+
+            var summaries = BuildProductSummaries(
+                orderedProducts,
+                variants,
+                images,
+                categories.ToDictionary(c => c.CategoryId),
+                colors.ToDictionary(c => c.ColorId),
+                sizes.ToDictionary(s => s.SizeId));
+
+            foreach (var summary in summaries)
+            {
+                summary.TotalSoldQuantity = soldLookup.GetValueOrDefault(summary.ProductId);
+            }
+
+            _logger.LogInformation(
+                "[Customer_Domain] GetBestSellingProductsAsync => Loaded best-selling products. ReturnedCount={ReturnedCount}",
+                summaries.Count);
+
+            return Result<GetBestSellingProductsResponseModel>.Success(
+                new GetBestSellingProductsResponseModel
+                {
+                    Products = summaries
+                },
+                "Best-selling products loaded.");
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "[Customer_Domain] GetBestSellingProductsAsync => Failed loading best-selling products.");
+            return Result<GetBestSellingProductsResponseModel>.SystemError("Unable to load best-selling products right now.");
+        }
+    }
+
+    private sealed class BestSellingProductRankRecord
+    {
+        public int ProductId { get; set; }
+
+        public int TotalSoldQuantity { get; set; }
+    }
+
+    public static bool IsWithinNewArrivalWindow(DateTime createdAtUtc, DateTime referenceUtc)
+    {
+        return createdAtUtc >= referenceUtc.AddDays(-NewArrivalWindowDays);
+    }
+
     private static List<CustomerProductSummaryModel> BuildProductSummaries(
         List<TblProduct> products,
         List<TblProductVariant> variants,
@@ -366,7 +479,7 @@ public sealed class CustomerCatalogService : ICustomerCatalogService
     {
         var variantsByProduct = variants.GroupBy(v => v.ProductId).ToDictionary(g => g.Key, g => g.ToList());
         var imagesByProduct = images.GroupBy(i => i.ProductId).ToDictionary(g => g.Key, g => g.ToList());
-        var newCutoff = DateTime.UtcNow.AddDays(-14);
+        var nowUtc = DateTime.UtcNow;
 
         var result = new List<CustomerProductSummaryModel>(products.Count);
 
@@ -421,7 +534,7 @@ public sealed class CustomerCatalogService : ICustomerCatalogService
                 MinPrice = minPrice,
                 MaxPrice = maxPrice,
                 PrimaryImageUrl = primaryImage,
-                IsNewArrival = product.CreatedAt >= newCutoff,
+                IsNewArrival = IsWithinNewArrivalWindow(product.CreatedAt, nowUtc),
                 IsInStock = totalStock > 0,
                 TotalAvailableStock = totalStock,
                 Colors = productColors,

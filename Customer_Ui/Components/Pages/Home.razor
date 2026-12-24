@@ -23,6 +23,12 @@
             <div class="tl-hero-visual text-center">
                 @if (_featuredHeroProduct is not null && !string.IsNullOrWhiteSpace(_featuredHeroProduct.PrimaryImageUrl))
                 {
+                    @if (_featuredHeroProduct.TotalSoldQuantity > 0)
+                    {
+                        <div class="d-flex justify-content-start mb-2">
+                            <span class="tl-hero-pill">🏆 #1 Best Seller</span>
+                        </div>
+                    }
                     <a href="/product/@_featuredHeroProduct.ProductId">
                         <img src="@ApiServices.ResolveAssetUrl(_featuredHeroProduct.PrimaryImageUrl)"
                              alt="@_featuredHeroProduct.ProductName"
@@ -74,40 +80,48 @@
 {
     <LoadingIndicator Message="Loading cute tees..." />
 }
-else if (_products.Count > 0)
+else if (_products.Count > 0 || _bestSellers.Count > 0)
 {
-    <!-- New Arrivals -->
-    <section class="mb-5">
-        <div class="d-flex justify-content-between align-items-end mb-3">
-            <div>
-                <h2 class="h4 fw-semibold mb-1">New Arrivals</h2>
-                <p class="small mb-0" style="color: var(--tl-text-secondary);">Fresh drops just landed in store</p>
+    var newArrivals = _products.Where(p => p.IsNewArrival).Take(4).ToList();
+    var topBestSellers = _bestSellers.Count > 0
+        ? _bestSellers.Take(4).ToList()
+        : _products.Take(4).ToList();
+
+    <!-- New Arrivals (Added within last 3 days) -->
+    @if (newArrivals.Count > 0)
+    {
+        <section class="mb-5">
+            <div class="d-flex justify-content-between align-items-end mb-3">
+                <div>
+                    <h2 class="h4 fw-semibold mb-1">New Arrivals</h2>
+                    <p class="small mb-0" style="color: var(--tl-text-secondary);">Fresh drops added within the last 3 days</p>
+                </div>
+                <a href="/shop?sort=newest" class="small fw-semibold">Shop all &rarr;</a>
             </div>
-            <a href="/shop" class="small fw-semibold">Shop all &rarr;</a>
-        </div>
 
-        <div class="tl-product-grid">
-            @foreach (var product in _products.Take(4))
-            {
-                <ProductCard Product="product" />
-            }
-        </div>
-    </section>
+            <div class="tl-product-grid">
+                @foreach (var product in newArrivals)
+                {
+                    <ProductCard Product="product" />
+                }
+            </div>
+        </section>
+    }
 
-    <!-- Best Sellers & Featured -->
-    @if (_products.Count > 4)
+    <!-- Best Sellers & Featured (Top 4 Best-Selling Items) -->
+    @if (topBestSellers.Count > 0)
     {
         <section class="mb-5">
             <div class="d-flex justify-content-between align-items-end mb-3">
                 <div>
                     <h2 class="h4 fw-semibold mb-1">Featured &amp; Best Sellers</h2>
-                    <p class="small mb-0" style="color: var(--tl-text-secondary);">Community favorites you will wear on repeat</p>
+                    <p class="small mb-0" style="color: var(--tl-text-secondary);">Top 4 most-loved T-shirts ordered by our community</p>
                 </div>
                 <a href="/shop" class="small fw-semibold">Explore more &rarr;</a>
             </div>
 
             <div class="tl-product-grid">
-                @foreach (var product in _products.Skip(4).Take(4))
+                @foreach (var product in topBestSellers)
                 {
                     <ProductCard Product="product" />
                 }
@@ -179,24 +193,36 @@ else if (_products.Count > 0)
 @code {
     private List<CustomerCategoryOptionModel> _categories = new();
     private List<CustomerProductSummaryModel> _products = new();
+    private List<CustomerProductSummaryModel> _bestSellers = new();
     private CustomerProductSummaryModel? _featuredHeroProduct;
     private bool _isLoading = true;
 
     protected override async Task OnInitializedAsync()
     {
-        var result = await ApiServices.GetProductsAsync(new GetCustomerProductsRequestModel
+        var productsTask = ApiServices.GetProductsAsync(new GetCustomerProductsRequestModel
         {
             PageNo = 1,
             PageSize = 10
         });
-
-        if (result.IsSuccess && result.Data is not null)
+        var bestSellersTask = ApiServices.GetBestSellingProductsAsync(new GetBestSellingProductsRequestModel
         {
-            _categories = result.Data.AvailableCategories.ToList();
-            _products = result.Data.Products.ToList();
-            _featuredHeroProduct = _products.FirstOrDefault();
+            TopCount = 4
+        });
+
+        await Task.WhenAll(productsTask, bestSellersTask);
+
+        if (productsTask.Result.IsSuccess && productsTask.Result.Data is not null)
+        {
+            _categories = productsTask.Result.Data.AvailableCategories.ToList();
+            _products = productsTask.Result.Data.Products.ToList();
         }
 
+        if (bestSellersTask.Result.IsSuccess && bestSellersTask.Result.Data is not null)
+        {
+            _bestSellers = bestSellersTask.Result.Data.Products.ToList();
+        }
+
+        _featuredHeroProduct = _bestSellers.FirstOrDefault() ?? _products.FirstOrDefault();
         _isLoading = false;
     }
 

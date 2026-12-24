@@ -72,6 +72,8 @@ public sealed class CustomerProductSummaryModel
 
     public int TotalAvailableStock { get; set; }
 
+    public int TotalSoldQuantity { get; set; }
+
     public IReadOnlyList<CustomerColorOptionModel> Colors { get; set; } = Array.Empty<CustomerColorOptionModel>();
 
     public IReadOnlyList<CustomerSizeOptionModel> Sizes { get; set; } = Array.Empty<CustomerSizeOptionModel>();
@@ -165,4 +167,14 @@ public sealed class CustomerCategoryOptionModel
     public string CategoryName { get; set; } = string.Empty;
 
     public int ProductCount { get; set; }
+}
+
+public sealed class GetBestSellingProductsRequestModel
+{
+    public int TopCount { get; set; } = 4;
+}
+
+public sealed class GetBestSellingProductsResponseModel
+{
+    public IReadOnlyList<CustomerProductSummaryModel> Products { get; set; } = Array.Empty<CustomerProductSummaryModel>();
 }
