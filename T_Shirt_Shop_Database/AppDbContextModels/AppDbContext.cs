@@ -55,6 +55,8 @@ public partial class AppDbContext : DbContext
 
     public virtual DbSet<TblUserAddress> TblUserAddresses { get; set; }
 
+    public virtual DbSet<TblUserDeviceToken> TblUserDeviceTokens { get; set; }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<TblCart>(entity =>
@@ -617,6 +619,30 @@ public partial class AppDbContext : DbContext
             entity.HasOne(d => d.User).WithMany()
                 .HasForeignKey(d => d.UserId)
                 .HasConstraintName("FK_tblContactFeedback_User");
+        });
+
+        modelBuilder.Entity<TblUserDeviceToken>(entity =>
+        {
+            entity.HasKey(e => e.UserDeviceTokenId).HasName("PK_tblUserDeviceToken");
+
+            entity.ToTable("tblUserDeviceToken");
+
+            entity.HasIndex(e => e.DeviceToken, "UX_tblUserDeviceToken_DeviceToken").IsUnique();
+
+            entity.HasIndex(e => new { e.UserId, e.IsActive }, "IX_tblUserDeviceToken_UserId_IsActive");
+
+            entity.Property(e => e.DeviceToken).HasMaxLength(500);
+            entity.Property(e => e.DeviceType)
+                .HasMaxLength(30)
+                .HasDefaultValue("Web");
+            entity.Property(e => e.IsActive).HasDefaultValue(true);
+            entity.Property(e => e.CreatedAt).HasDefaultValueSql("(sysutcdatetime())");
+            entity.Property(e => e.UpdatedAt).HasDefaultValueSql("(sysutcdatetime())");
+
+            entity.HasOne(d => d.User).WithMany()
+                .HasForeignKey(d => d.UserId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_tblUserDeviceToken_User");
         });
 
         OnModelCreatingPartial(modelBuilder);
