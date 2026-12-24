@@ -7,6 +7,8 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.OpenApi.Models;
+using FirebaseAdmin;
+using Google.Apis.Auth.OAuth2;
 using Serilog;
 using Customer_Api.Authentication;
 using Customer_Api.Services;
@@ -53,6 +55,39 @@ try
     builder.Services.AddSingleton<ICustomerJwtTokenGenerator, CustomerJwtTokenGenerator>();
 
     builder.Services.AddDbContext<AppDbContext>(options => options.UseSqlServer(connectionString));
+
+    var configuredFirebaseKeyPath = builder.Configuration["Firebase:ServiceAccountKeyPath"];
+    if (!string.IsNullOrWhiteSpace(configuredFirebaseKeyPath))
+    {
+        var firebaseKeyPath = Path.IsPathRooted(configuredFirebaseKeyPath)
+            ? configuredFirebaseKeyPath
+            : Path.GetFullPath(configuredFirebaseKeyPath, builder.Environment.ContentRootPath);
+
+        if (File.Exists(firebaseKeyPath))
+        {
+            if (FirebaseApp.DefaultInstance is null)
+            {
+                FirebaseApp.Create(new AppOptions
+                {
+                    Credential = CredentialFactory
+                        .FromFile<ServiceAccountCredential>(firebaseKeyPath)
+                        .ToGoogleCredential()
+                });
+            }
+
+            Log.Information("[Customer_Api] Main => FirebaseApp initialized successfully.");
+        }
+        else
+        {
+            Log.Warning(
+                "[Customer_Api] Main => Firebase service account key file was not found. Path={KeyPath}",
+                firebaseKeyPath);
+        }
+    }
+    else
+    {
+        Log.Warning("[Customer_Api] Main => Firebase:ServiceAccountKeyPath is not configured. Firebase notifications are disabled.");
+    }
 
     var loyaltySection = builder.Configuration.GetSection(CustomerLoyaltyOptions.SectionName);
     var loyaltyOptions = loyaltySection.Get<CustomerLoyaltyOptions>();

@@ -13,4 +13,8 @@
     <ProjectReference Include="..\T_Shirt_Shop_Shared\T_Shirt_Shop_Shared.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="FirebaseAdmin" Version="3.7.1" />
+  </ItemGroup>
+
 </Project>
