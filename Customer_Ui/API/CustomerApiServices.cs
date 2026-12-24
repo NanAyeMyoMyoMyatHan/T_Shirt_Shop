@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using Customer_Model.Features.Auth;
 using Customer_Model.Features.Cart;
 using Customer_Model.Features.Catalog;
+using Customer_Model.Features.Notifications;
 using Customer_Model.Features.Orders;
 using Customer_Model.Features.Profile;
 using Customer_Ui.Services;
@@ -320,6 +321,13 @@ public sealed class CustomerApiServices
         CancellationToken cancellationToken = default) =>
         SendAsync<SubmitContactFeedbackRequestModel, SubmitContactFeedbackResponseModel>(
             HttpMethod.Post, "api/profile/contact", request, requiresAuth: false, null, cancellationToken);
+
+    // Push Notifications
+    public Task<Result<SubscribeNotificationTopicResponseModel>> SubscribeNotificationTopicAsync(
+        SubscribeNotificationTopicRequestModel request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<SubscribeNotificationTopicRequestModel, SubscribeNotificationTopicResponseModel>(
+            HttpMethod.Post, "api/notifications/subscribe-topic", request, requiresAuth: true, null, cancellationToken);
 
     private async Task<Result<TResponse>> SendAsync<TRequest, TResponse>(
         HttpMethod method,

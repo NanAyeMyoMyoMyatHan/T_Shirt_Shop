@@ -1,0 +1,327 @@
+@inject CustomerApiServices ApiServices
+@inject UiNotificationService Notifications
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<AppModal IsOpen="_isModalOpen"
+          Title="Push Notifications"
+          Subtitle="Receive instant updates for orders and new TeeLove drops."
+          Size="AppModalSize.Small"
+          IsBusy="_isWorking"
+          OnClose="CloseModal">
+    @if (!_isSupported)
+    {
+        <div class="tl-alert-danger mb-3">
+            This browser does not support web push notifications.
+        </div>
+    }
+    else if (string.Equals(_permission, "denied", StringComparison.OrdinalIgnoreCase))
+    {
+        <div class="tl-alert-danger mb-3">
+            Notifications are currently blocked for this site. Please allow notifications in your browser settings and reload.
+        </div>
+    }
+    else if (IsEnabled)
+    {
+        <div class="tl-alert-success mb-3">
+            Push notifications are active for this browser
+            @if (_isSubscribedToTopic)
+            {
+                <span> (Topic: <strong>@DefaultCustomerTopic</strong>)</span>
+            }
+            .
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label tl-label" for="customerFcmTokenBox">This Browser Device Token</label>
+            <div class="d-flex gap-2">
+                <input id="customerFcmTokenBox"
+                       type="text"
+                       class="form-control form-control-sm tl-input"
+                       value="@_deviceToken"
+                       readonly />
+                <button type="button"
+                        class="btn btn-sm tl-btn-outline text-nowrap"
+                        @onclick="CopyTokenAsync">
+                    Copy
+                </button>
+            </div>
+        </div>
+    }
+    else
+    {
+        <p class="small mb-3" style="color: var(--tl-text-secondary);">
+            Turn on browser notifications to stay updated on your orders and latest TeeLove drops.
+        </p>
+
+        @if (!string.IsNullOrWhiteSpace(_statusError))
+        {
+            <div class="tl-alert-danger mb-3">@_statusError</div>
+        }
+
+        <button type="button"
+                class="btn tl-btn-primary w-100 mb-3"
+                disabled="@_isWorking"
+                @onclick="EnableNotificationsAsync">
+            @(_isWorking ? "Enabling..." : "Enable Push Notifications")
+        </button>
+    }
+
+    <div class="border-top pt-3" style="border-color: var(--tl-border) !important;">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="small fw-semibold" style="color: var(--tl-brown-dark);">Recent Notifications</span>
+            @if (_recentMessages.Count > 0)
+            {
+                <button type="button"
+                        class="btn btn-link btn-sm p-0 text-decoration-none"
+                        style="color: var(--tl-brown-primary); font-size: 0.78rem;"
+                        @onclick="ClearRecentMessages">
+                    Clear
+                </button>
+            }
+        </div>
+
+        @if (_recentMessages.Count == 0)
+        {
+            <p class="small mb-0" style="color: var(--tl-text-secondary);">No notifications received in this session yet.</p>
+        }
+        else
+        {
+            <div class="d-flex flex-column gap-2" style="max-height: 220px; overflow-y: auto;">
+                @foreach (var item in _recentMessages)
+                {
+                    <div class="p-2 rounded-3 border" style="background-color: var(--tl-bg-primary); border-color: var(--tl-border) !important;">
+                        <div class="d-flex justify-content-between align-items-start gap-2">
+                            <span class="small fw-semibold" style="color: var(--tl-brown-dark);">@item.Title</span>
+                            <span class="small" style="color: var(--tl-text-secondary); font-size: 0.72rem;">
+                                @item.ReceivedAt.ToLocalTime().ToString("hh:mm tt")
+                            </span>
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(item.Body))
+                        {
+                            <div class="small mt-1" style="color: var(--tl-text-primary);">@item.Body</div>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(item.Route))
+                        {
+                            <button type="button"
+                                    class="btn btn-link btn-sm p-0 mt-1 text-decoration-none"
+                                    style="color: var(--tl-brown-primary); font-size: 0.76rem;"
+                                    @onclick="() => NavigateToRoute(item.Route!)">
+                                Open &rarr;
+                            </button>
+                        }
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</AppModal>
+
+@code {
+    private const string DefaultCustomerTopic = "all_customers";
+
+    [Parameter]
+    public EventCallback<int> OnUnreadCountChanged { get; set; }
+
+    private DotNetObjectReference<PushNotificationBell>? _dotNetRef;
+    private readonly List<ReceivedPushMessage> _recentMessages = new();
+
+    private bool _isModalOpen;
+    private bool _isSupported = true;
+    private bool _isWorking;
+    private bool _isSubscribedToTopic;
+    private string _permission = "default";
+    private string? _deviceToken;
+    private string? _statusError;
+    private int _unreadCount;
+
+    private bool IsEnabled =>
+        string.Equals(_permission, "granted", StringComparison.OrdinalIgnoreCase)
+        && !string.IsNullOrWhiteSpace(_deviceToken);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        _dotNetRef = DotNetObjectReference.Create(this);
+
+        try
+        {
+            var state = await JS.InvokeAsync<FirebaseClientState>("teeloveFirebase.getState", _dotNetRef);
+            _isSupported = state.Supported;
+            _permission = state.Permission ?? "default";
+            _deviceToken = state.Token;
+            _statusError = state.Message;
+
+            if (IsEnabled)
+            {
+                await SubscribeDeviceToDefaultTopicAsync(_deviceToken!, showErrorToast: false);
+            }
+
+            StateHasChanged();
+        }
+        catch
+        {
+            // Ignore interop errors when circuit disconnects or scripts are still loading.
+        }
+    }
+
+    [JSInvokable]
+    public async Task OnForegroundNotificationReceived(string title, string body, string? route)
+    {
+        var displayTitle = string.IsNullOrWhiteSpace(title) ? "TeeLove" : title.Trim();
+        var displayBody = body?.Trim() ?? string.Empty;
+        var safeRoute = !string.IsNullOrWhiteSpace(route) && route.StartsWith('/') && !route.StartsWith("//")
+            ? route.Trim()
+            : null;
+
+        _recentMessages.Insert(0, new ReceivedPushMessage(displayTitle, displayBody, safeRoute, DateTime.UtcNow));
+        if (_recentMessages.Count > 15)
+        {
+            _recentMessages.RemoveAt(_recentMessages.Count - 1);
+        }
+
+        if (!_isModalOpen)
+        {
+            _unreadCount++;
+            if (OnUnreadCountChanged.HasDelegate)
+            {
+                await OnUnreadCountChanged.InvokeAsync(_unreadCount);
+            }
+        }
+
+        Notifications.ShowInfo(string.IsNullOrWhiteSpace(displayBody) ? displayTitle : displayBody, displayTitle);
+        await InvokeAsync(StateHasChanged);
+    }
+
+    public async Task OpenModalAsync()
+    {
+        _isModalOpen = true;
+        if (_unreadCount != 0)
+        {
+            _unreadCount = 0;
+            if (OnUnreadCountChanged.HasDelegate)
+            {
+                await OnUnreadCountChanged.InvokeAsync(0);
+            }
+        }
+
+        StateHasChanged();
+    }
+
+    private void CloseModal() => _isModalOpen = false;
+
+    private async Task EnableNotificationsAsync()
+    {
+        if (_dotNetRef is null)
+        {
+            _dotNetRef = DotNetObjectReference.Create(this);
+        }
+
+        _isWorking = true;
+        _statusError = null;
+
+        try
+        {
+            var result = await JS.InvokeAsync<FirebaseEnableResult>("teeloveFirebase.enableNotifications", _dotNetRef);
+            _permission = result.Permission ?? _permission;
+            _deviceToken = result.Token;
+
+            if (!result.Success || string.IsNullOrWhiteSpace(result.Token))
+            {
+                _statusError = string.IsNullOrWhiteSpace(result.Message)
+                    ? "Could not enable push notifications."
+                    : result.Message;
+                return;
+            }
+
+            await SubscribeDeviceToDefaultTopicAsync(result.Token, showErrorToast: true);
+            Notifications.ShowSuccess("Push notifications enabled!");
+        }
+        catch
+        {
+            _statusError = "Unable to enable push notifications right now.";
+        }
+        finally
+        {
+            _isWorking = false;
+        }
+    }
+
+    private async Task SubscribeDeviceToDefaultTopicAsync(string token, bool showErrorToast)
+    {
+        var subscribeResult = await ApiServices.SubscribeNotificationTopicAsync(new SubscribeNotificationTopicRequestModel
+        {
+            DeviceToken = token,
+            Topic = DefaultCustomerTopic
+        });
+
+        _isSubscribedToTopic = subscribeResult.IsSuccess && subscribeResult.Data?.IsSubscribed == true;
+        if (!_isSubscribedToTopic && showErrorToast && !string.IsNullOrWhiteSpace(subscribeResult.Message))
+        {
+            Notifications.ShowWarning(subscribeResult.Message);
+        }
+    }
+
+    private async Task CopyTokenAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_deviceToken))
+        {
+            return;
+        }
+
+        var copied = await JS.InvokeAsync<bool>("teeloveFirebase.copyText", _deviceToken);
+        if (copied)
+        {
+            Notifications.ShowSuccess("Device token copied.");
+        }
+        else
+        {
+            Notifications.ShowWarning("Could not copy automatically. Please copy from the box.");
+        }
+    }
+
+    private void ClearRecentMessages() => _recentMessages.Clear();
+
+    private void NavigateToRoute(string route)
+    {
+        _isModalOpen = false;
+        Navigation.NavigateTo(route);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("teeloveFirebase.detachListener");
+        }
+        catch
+        {
+            // Ignore disconnect errors on disposal.
+        }
+
+        _dotNetRef?.Dispose();
+    }
+
+    private sealed record ReceivedPushMessage(string Title, string Body, string? Route, DateTime ReceivedAt);
+
+    private sealed class FirebaseClientState
+    {
+        public bool Supported { get; set; }
+        public string? Permission { get; set; }
+        public string? Token { get; set; }
+        public string? Message { get; set; }
+    }
+
+    private sealed class FirebaseEnableResult
+    {
+        public bool Success { get; set; }
+        public string? Permission { get; set; }
+        public string? Token { get; set; }
+        public string? Message { get; set; }
+    }
+}
