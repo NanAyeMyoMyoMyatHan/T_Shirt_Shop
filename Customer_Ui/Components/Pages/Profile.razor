@@ -235,6 +235,118 @@ else
         </div>
     </div>
 
+    @if (_activeSection == SectionAddresses)
+    {
+        <div class="tl-card p-4 mb-4">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h2 class="h5 fw-semibold mb-0">My Addresses</h2>
+                <button type="button" class="btn btn-sm tl-btn-outline" @onclick="() => _showAddressForm = !_showAddressForm">
+                    @(_showAddressForm ? "Cancel" : "+ Add Address")
+                </button>
+            </div>
+
+            @if (_showAddressForm)
+            {
+                <EditForm Model="_addressForm" OnValidSubmit="SaveAddressAsync" FormName="CustomerAddressForm" class="p-3 rounded-3 mb-3" style="background-color: var(--tl-bg-primary);">
+                    <DataAnnotationsValidator />
+                    <div class="row g-2">
+                        <div class="col-12 col-sm-4">
+                            <label class="form-label tl-label">Label</label>
+                            <InputText class="form-control tl-input" @bind-Value="_addressForm.AddressLabel" placeholder="Home / Office" />
+                        </div>
+                        <div class="col-12 col-sm-4">
+                            <label class="form-label tl-label">Recipient Name</label>
+                            <InputText class="form-control tl-input" @bind-Value="_addressForm.RecipientName" @oninput="OnAddressRecipientInput" />
+                            <ValidationMessage For="() => _addressForm.RecipientName" class="tl-validation" />
+                        </div>
+                        <div class="col-12 col-sm-4">
+                            <label class="form-label tl-label">Phone Number</label>
+                            <InputText class="form-control tl-input" @bind-Value="_addressForm.PhoneNumber" @oninput="OnAddressPhoneInput" />
+                            <ValidationMessage For="() => _addressForm.PhoneNumber" class="tl-validation" />
+                        </div>
+                        <div class="col-12 col-sm-6">
+                            <label class="form-label tl-label">Address Line</label>
+                            <InputText class="form-control tl-input" @bind-Value="_addressForm.AddressLine" />
+                            <ValidationMessage For="() => _addressForm.AddressLine" class="tl-validation" />
+                        </div>
+                        <div class="col-6 col-sm-3">
+                            <label class="form-label tl-label">Township</label>
+                            <InputText class="form-control tl-input" @bind-Value="_addressForm.Township" />
+                            <ValidationMessage For="() => _addressForm.Township" class="tl-validation" />
+                        </div>
+                        <div class="col-6 col-sm-3">
+                            <label class="form-label tl-label">City</label>
+                            <InputText class="form-control tl-input" @bind-Value="_addressForm.City" />
+                            <ValidationMessage For="() => _addressForm.City" class="tl-validation" />
+                        </div>
+                        <div class="col-12 d-flex justify-content-between align-items-center mt-2">
+                            <label class="small d-flex align-items-center gap-2">
+                                <InputCheckbox @bind-Value="_addressForm.IsDefault" />
+                                Set as default address
+                            </label>
+                            <button type="submit" class="btn btn-sm tl-btn-primary">Save Address</button>
+                        </div>
+                    </div>
+                </EditForm>
+            }
+
+            @if (_addresses.Count == 0)
+            {
+                <p class="small mb-0" style="color: var(--tl-text-secondary);">No saved addresses yet.</p>
+            }
+            else
+            {
+                <div class="row g-3">
+                    @foreach (var addr in _addresses)
+                    {
+                        <div class="col-12 col-md-6">
+                            <div class="p-3 rounded-3 border h-100" style="border-color: var(--tl-border) !important;">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <span class="fw-semibold small">@addr.AddressLabel @(addr.IsDefault ? "★" : "")</span>
+                                    <button type="button" class="btn btn-sm text-danger p-0 border-0" @onclick="() => DeleteAddressAsync(addr.AddressId)">Remove</button>
+                                </div>
+                                <div class="small">@addr.RecipientName &middot; @addr.PhoneNumber</div>
+                                <div class="small" style="color: var(--tl-text-secondary);">@addr.AddressLine, @addr.Township, @addr.City</div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    }
+
+    @if (_activeSection == SectionPassword)
+    {
+        <div class="tl-card p-4 mb-4">
+            <h2 class="h5 fw-semibold mb-3">Change Password</h2>
+            <EditForm Model="_passwordForm" OnValidSubmit="ChangePasswordAsync" FormName="CustomerPasswordForm">
+                <DataAnnotationsValidator />
+                <div class="row g-3">
+                    <div class="col-12 col-md-4">
+                        <label class="form-label tl-label">Current Password</label>
+                        <InputText type="password" class="form-control tl-input" @bind-Value="_passwordForm.CurrentPassword" />
+                        <ValidationMessage For="() => _passwordForm.CurrentPassword" class="tl-validation" />
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <label class="form-label tl-label">New Password</label>
+                        <InputText type="password" class="form-control tl-input" @bind-Value="_passwordForm.NewPassword" />
+                        <ValidationMessage For="() => _passwordForm.NewPassword" class="tl-validation" />
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <label class="form-label tl-label">Confirm New Password</label>
+                        <InputText type="password" class="form-control tl-input" @bind-Value="_passwordForm.ConfirmNewPassword" />
+                        <ValidationMessage For="() => _passwordForm.ConfirmNewPassword" class="tl-validation" />
+                    </div>
+                    <div class="col-12">
+                        <button type="submit" class="btn tl-btn-primary" disabled="@_savingPassword">
+                            @(_savingPassword ? "Updating..." : "Update Password")
+                        </button>
+                    </div>
+                </div>
+            </EditForm>
+        </div>
+    }
+
     @if (_loyalty.IsEnabled)
     {
         <div class="mb-4">
@@ -361,160 +473,6 @@ else
                 </div>
             </div>
         }
-    }
-
-    @if (_activeSection == SectionAddresses)
-    {
-        <div class="tl-card p-4 mb-4">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-                <h2 class="h5 fw-semibold mb-0">My Addresses</h2>
-                <button type="button" class="btn btn-sm tl-btn-outline" @onclick="() => _showAddressForm = !_showAddressForm">
-                    @(_showAddressForm ? "Cancel" : "+ Add Address")
-                </button>
-            </div>
-
-            @if (_showAddressForm)
-            {
-                <EditForm Model="_addressForm" OnValidSubmit="SaveAddressAsync" FormName="CustomerAddressForm" class="p-3 rounded-3 mb-3" style="background-color: var(--tl-bg-primary);">
-                    <DataAnnotationsValidator />
-                    <div class="row g-2">
-                        <div class="col-12 col-sm-4">
-                            <label class="form-label tl-label">Label</label>
-                            <InputText class="form-control tl-input" @bind-Value="_addressForm.AddressLabel" placeholder="Home / Office" />
-                        </div>
-                        <div class="col-12 col-sm-4">
-                            <label class="form-label tl-label">Recipient Name</label>
-                            <InputText class="form-control tl-input" @bind-Value="_addressForm.RecipientName" @oninput="OnAddressRecipientInput" />
-                            <ValidationMessage For="() => _addressForm.RecipientName" class="tl-validation" />
-                        </div>
-                        <div class="col-12 col-sm-4">
-                            <label class="form-label tl-label">Phone Number</label>
-                            <InputText class="form-control tl-input" @bind-Value="_addressForm.PhoneNumber" @oninput="OnAddressPhoneInput" />
-                            <ValidationMessage For="() => _addressForm.PhoneNumber" class="tl-validation" />
-                        </div>
-                        <div class="col-12 col-sm-6">
-                            <label class="form-label tl-label">Address Line</label>
-                            <InputText class="form-control tl-input" @bind-Value="_addressForm.AddressLine" />
-                            <ValidationMessage For="() => _addressForm.AddressLine" class="tl-validation" />
-                        </div>
-                        <div class="col-6 col-sm-3">
-                            <label class="form-label tl-label">Township</label>
-                            <InputText class="form-control tl-input" @bind-Value="_addressForm.Township" />
-                            <ValidationMessage For="() => _addressForm.Township" class="tl-validation" />
-                        </div>
-                        <div class="col-6 col-sm-3">
-                            <label class="form-label tl-label">City</label>
-                            <InputText class="form-control tl-input" @bind-Value="_addressForm.City" />
-                            <ValidationMessage For="() => _addressForm.City" class="tl-validation" />
-                        </div>
-                        <div class="col-12 d-flex justify-content-between align-items-center mt-2">
-                            <label class="small d-flex align-items-center gap-2">
-                                <InputCheckbox @bind-Value="_addressForm.IsDefault" />
-                                Set as default address
-                            </label>
-                            <button type="submit" class="btn btn-sm tl-btn-primary">Save Address</button>
-                        </div>
-                    </div>
-                </EditForm>
-            }
-
-            @if (_addresses.Count == 0)
-            {
-                <p class="small mb-0" style="color: var(--tl-text-secondary);">No saved addresses yet.</p>
-            }
-            else
-            {
-                <div class="row g-3">
-                    @foreach (var addr in _addresses)
-                    {
-                        <div class="col-12 col-md-6">
-                            <div class="p-3 rounded-3 border h-100" style="border-color: var(--tl-border) !important;">
-                                <div class="d-flex justify-content-between align-items-center mb-1">
-                                    <span class="fw-semibold small">@addr.AddressLabel @(addr.IsDefault ? "★" : "")</span>
-                                    <button type="button" class="btn btn-sm text-danger p-0 border-0" @onclick="() => DeleteAddressAsync(addr.AddressId)">Remove</button>
-                                </div>
-                                <div class="small">@addr.RecipientName &middot; @addr.PhoneNumber</div>
-                                <div class="small" style="color: var(--tl-text-secondary);">@addr.AddressLine, @addr.Township, @addr.City</div>
-                            </div>
-                        </div>
-                    }
-                </div>
-            }
-        </div>
-
-        @if (_claimedRewards.Count > 0)
-        {
-            <div class="tl-card p-4 mb-4">
-                <div class="d-flex justify-content-between align-items-center mb-3">
-                    <div>
-                        <h2 class="h5 fw-semibold mb-0">My Claimed Rewards</h2>
-                        <p class="small mb-0" style="color: var(--tl-text-secondary);">Use your available claimed rewards at checkout.</p>
-                    </div>
-                </div>
-
-                <div class="row g-3">
-                    @foreach (var claimed in _claimedRewards)
-                    {
-                        <div class="col-12 col-md-6 col-lg-4" @key="claimed.CustomerClaimedRewardId">
-                            <div class="p-3 rounded-3 border h-100 d-flex flex-column justify-content-between"
-                                 style="background-color: var(--tl-bg-primary); border-color: var(--tl-border) !important;">
-                                <div>
-                                    <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
-                                        <div class="fw-semibold" style="color: var(--tl-brown-dark);">@claimed.RewardName</div>
-                                        <span class="badge rounded-pill px-2 py-1 @(claimed.IsUsed ? "bg-secondary" : "bg-success")">
-                                            @(claimed.IsUsed ? "Used" : "Ready to Use")
-                                        </span>
-                                    </div>
-                                    @if (!string.IsNullOrWhiteSpace(claimed.RewardDescription))
-                                    {
-                                        <p class="small mb-2" style="color: var(--tl-text-secondary);">@claimed.RewardDescription</p>
-                                    }
-                                </div>
-                                <div class="small" style="color: var(--tl-text-secondary);">
-                                    Claimed @claimed.ClaimedAt.ToLocalTime().ToString("yyyy-MM-dd")
-                                    @if (claimed.IsUsed && claimed.UsedAt.HasValue)
-                                    {
-                                        <span> &middot; Used @claimed.UsedAt.Value.ToLocalTime().ToString("yyyy-MM-dd")</span>
-                                    }
-                                </div>
-                            </div>
-                        </div>
-                    }
-                </div>
-            </div>
-        }
-    }
-
-    @if (_activeSection == SectionPassword)
-    {
-        <div class="tl-card p-4">
-            <h2 class="h5 fw-semibold mb-3">Change Password</h2>
-            <EditForm Model="_passwordForm" OnValidSubmit="ChangePasswordAsync" FormName="CustomerPasswordForm">
-                <DataAnnotationsValidator />
-                <div class="row g-3">
-                    <div class="col-12 col-md-4">
-                        <label class="form-label tl-label">Current Password</label>
-                        <InputText type="password" class="form-control tl-input" @bind-Value="_passwordForm.CurrentPassword" />
-                        <ValidationMessage For="() => _passwordForm.CurrentPassword" class="tl-validation" />
-                    </div>
-                    <div class="col-12 col-md-4">
-                        <label class="form-label tl-label">New Password</label>
-                        <InputText type="password" class="form-control tl-input" @bind-Value="_passwordForm.NewPassword" />
-                        <ValidationMessage For="() => _passwordForm.NewPassword" class="tl-validation" />
-                    </div>
-                    <div class="col-12 col-md-4">
-                        <label class="form-label tl-label">Confirm New Password</label>
-                        <InputText type="password" class="form-control tl-input" @bind-Value="_passwordForm.ConfirmNewPassword" />
-                        <ValidationMessage For="() => _passwordForm.ConfirmNewPassword" class="tl-validation" />
-                    </div>
-                    <div class="col-12">
-                        <button type="submit" class="btn tl-btn-primary" disabled="@_savingPassword">
-                            @(_savingPassword ? "Updating..." : "Update Password")
-                        </button>
-                    </div>
-                </div>
-            </EditForm>
-        </div>
     }
 }
 
