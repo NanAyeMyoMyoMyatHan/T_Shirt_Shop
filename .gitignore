@@ -21,3 +21,4 @@ Secrets/
 **/Secrets/
 *firebase-adminsdk*.json
 *serviceAccountKey*.json
+*firebase*.js
